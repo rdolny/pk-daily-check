@@ -1,0 +1,100 @@
+# pk-kontrola
+
+Codzienna kontrola jakości rekordów MARC 21 z połączonych katalogów (PK) Biblioteki Narodowej.
+
+Skrypt `pk-kontrola.pl` pobiera z [data.bn.org.pl](https://data.bn.org.pl) pełne zrzuty rekordów wzorcowych (`AUT`) i bibliograficznych (`BIB`), szuka w nich typowych błędów i porównuje listę rekordów z poprzednim przebiegiem. Błędy zapisuje do bazy MySQL (z opcją `--baza`), a wyniki do plików TSV w katalogu z datą przebiegu. Zrzuty czyta bezpośrednio w formacie ISO 2709, bez dzielenia na pliki i konwersji na XML, więc błędny tag nie przerywa pracy i nie wyłącza pozostałych kontroli.
+
+Jest następcą `pk-daily.pl` (osobne repozytorium) i na razie działa równolegle z nim. Oba skrypty korzystają z tej samej tabeli `dbn`.
+
+## Uruchamianie
+
+```sh
+./pk-kontrola.pl --local          # próba na ostatnim pobranym zrzucie, baza bez zmian
+./pk-kontrola.pl --baza           # pobranie danych i zapis do bazy
+./pk-kontrola.pl --plik bibs.marc --typ BIB
+./pk-kontrola.pl --help           # wszystkie opcje
+prove t/                          # testy
+```
+
+| Opcja | Znaczenie |
+|---|---|
+| `--baza` | zapisuje błędy do bazy i zamyka naprawione wpisy; bez tej opcji baza nie jest zmieniana |
+| `--typ AUT\|BIB` | tylko jeden typ rekordów |
+| `--local` | ostatni zrzut z `/home/rd/polaczone-katalogi` zamiast pobierania |
+| `--plik ŚCIEŻKA` | gotowy plik ISO 2709 (wymaga `--typ`) |
+| `--limit N` | najwyżej N rekordów każdego typu |
+| `--procesy N` | liczba procesów (domyślnie: liczba rdzeni) |
+| `--roznica N` | rok wydania późniejszy o co najmniej N lat (2) |
+| `--od-roku RRRR` | do bazy tylko lata wydania od RRRR (2026) |
+| `--karencja N` | nie dodaje błędów z rekordów z ostatnich N dni (15) |
+| `--wymus-zamkniecie` | zamyka naprawione wpisy mimo blokady |
+
+**Bez `--baza` skrypt tylko czyta bazę i niczego w niej nie zmienia.** Błędy, które zostałyby dodane, mają w pliku `*-bledy.tsv` stan `nowy`. Nie można uruchomić dwóch przebiegów naraz (blokada `kontrola/.lock`).
+
+## Wymagania
+
+- Perl 5.36 lub nowszy oraz moduły. W Debianie:
+
+  ```sh
+  apt install libdbi-perl libdbd-mysql-perl libmarc-record-perl \
+    libmarc-xml-perl libio-socket-ssl-perl lbzip2
+  ```
+
+  `lbzip2` jest potrzebny tylko z opcją `--local`.
+
+- Katalog `/home/rd/polaczone-katalogi` z pobranymi zrzutami (`auts-all.marc.bz2`, `bibs-all.marc.bz2`), jeśli używasz `--local`.
+- Plik `/home/rd/tt/tt.cfg` z danymi dostępu do bazy: trzy kolumny rozdzielone tabulatorami (sekcja, klucz, wartość). Skrypt używa sekcji `dbn` z kluczami `name`, `user` i `pass`.
+- Baza MySQL z tabelą `dbn` (kolumny m.in. `id`, `bnid`, `mms`, `haslo`, `tworca`, `enter`, `tag`, `code`, `info`, `insdate`, `xml`, `donedate`, `skipdate`). Repozytorium nie zawiera schematu tabeli.
+
+Ścieżki są wpisane na stałe na początku skryptu (`$KATALOG`, `$ARCHIWUM`, `$CFG`); przy przenoszeniu trzeba je zmienić.
+
+## Kontrole
+
+W porównaniu z `pk-daily.pl`:
+
+- nowy błąd `dolar w podpolu` trafia do bazy; musi być na liście `info` w aplikacji obsługującej zgłoszenia;
+- nowe błędy znaków (`błędne kodowanie znaków`, `znak kontrolny`, `znak niewidoczny`, `nietypowa spacja`) także trafiają do bazy i muszą być na tej liście; opis niżej;
+- pola 100 i 700 oraz pola puste są sprawdzane także w rekordach z polem 008 o złej długości;
+- rok wydania jest odczytywany z 008 dla wszystkich typów dat, a jeśli 008 nie budzi zastrzeżeń, także z 260 $c;
+- z opcją `--baza` otwarte wpisy, których błędu nie ma już w danych, dostają `donedate`. Wpisy pomijane (`skipdate`) pozostają bez zmian.
+
+Rekordy, których data utworzenia (pole 008) przypada na ostatnie 15 dni (`--karencja`), łącznie z dniem bieżącym, nie dostają nowych wpisów w bazie; ich błędy mają w TSV stan `karencja`.
+
+Skrypt nie zamyka wpisów, jeśli przebieg jest niepełny (`--limit`, `--plik`), nie ma wcześniejszego przebiegu do porównania, rekordów jest o ponad 5% mniej niż poprzednio albo do zamknięcia byłoby ponad 20% otwartych wpisów (ten warunek działa od 50 otwartych wpisów). `--wymus-zamkniecie` znosi trzy ostatnie ograniczenia.
+
+### Niewłaściwe znaki
+
+| Błąd | Co wykrywa | Dokąd trafia |
+|---|---|---|
+| `błędne kodowanie znaków` | bajty spoza UTF-8, znak zastępczy U+FFFD, znaki sterujące U+0080–U+009F, znaki prywatne, litery odczytane w innym kodowaniu (`SzkoÅ‚a`) | baza |
+| `znak kontrolny` | tabulator, nowa linia i inne znaki U+0000–U+001F oraz U+007F | baza |
+| `znak niewidoczny` | m.in. spacja o zerowej szerokości, miękki łącznik, BOM, znaki kierunku pisma | baza |
+| `nietypowa spacja` | twarda spacja i spacje typograficzne | baza |
+
+Błędy w polach lokalnych (9XX) trafiają tylko do TSV. Nie są zgłaszane znaki użyte poprawnie: znaki kierunku w podpolu z tekstem hebrajskim lub arabskim, łączniki liter (U+200C, U+200D) w pismach, które ich wymagają, para U+0098 i U+009C (część pomijana przy sortowaniu) ani spacja ideograficzna w tekście chińskim, japońskim i koreańskim.
+
+W `*-bledy.tsv` i w XML zapisanym w bazie przy tych błędach niewłaściwy znak jest zastąpiony kodem, np. `e-book.[U+200B]`, bo inaczej nie byłoby go widać. Hasło i twórca są zapisywane bez znaków kontrolnych i niewidocznych. Skrypt nie poprawia samych rekordów.
+
+Nową kontrolę dodaje się jako funkcję wpisaną na listę `%KONTROLE`. Jeśli jej błędy mają trafiać do bazy, nazwę trzeba też dopisać do `%INFO_BAZY` i do aplikacji.
+
+## Pliki wynikowe
+
+Wyniki trafiają do `kontrola/RRRR-MM-DD/`, a z niepełnych przebiegów do `kontrola/RRRR-MM-DD-proba/`. Nazwy plików zaczynają się od `AUT-` lub `BIB-`.
+
+| Plik | Kolumny |
+|---|---|
+| `*-bledy.tsv` | data z 008, twórca, id, pole, podpole, błąd, stan (`nowy`, `w bazie`, `karencja`, `tylko TSV`), szczegóły |
+| `*-naprawione.tsv` | id wpisu w bazie, id rekordu, pole, podpole, błąd, data dodania, data zgłoszenia, powód |
+| `*-lista.tsv` | lista rekordów (dawniej `*-ff158.tsv`): id, data z 008, twórca; także rekordy z ostatnich 15 dni |
+| `*-lista-deleted.tsv` | rekordy z poprzedniego przebiegu, których dziś nie ma: id, data z 008, twórca |
+| `*-lista-common.tsv` | rekordy obecne w obu przebiegach: id, data z 008, twórca (dzisiejsze) |
+| `*-lista-added.tsv` | rekordy nowe względem poprzedniego przebiegu: id, data z 008, twórca |
+| `*-lista-changed.tsv` | rekordy wspólne, którym zmieniła się data z 008: id, data z 008 poprzednia, data z 008 dzisiejsza, twórca (dzisiejszy) |
+
+Twórca to instytucja z pola 040 ($c, a gdy go brak – $a). Daty z 008 mają format RRMMDD.
+
+Porównywana jest lista z ostatniego wcześniejszego pełnego przebiegu (zwykle wczorajszego); w przebiegach sprzed zmiany nazwy jest to `*-ff158.tsv`. Rekordy są porównywane tylko po id; zmiana samego twórcy nie trafia do `changed`. Wszystkie cztery pliki powstają przy każdym porównaniu, także puste.
+
+## Na przełomie roku
+
+Domyślna wartość `--od-roku` (2026) jest wpisana w `%opcje` na początku skryptu; jeśli ma odpowiadać bieżącemu rokowi, trzeba ją zmienić albo podawać opcję przy uruchomieniu.
