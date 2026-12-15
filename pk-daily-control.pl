@@ -1135,7 +1135,7 @@ sub liczba_rdzeni () {
 }
 
 my $UZYCIE = <<'EOF';
-Użycie: pk-kontrola.pl [opcje]
+Użycie: pk-daily-control.pl [opcje]
 
   --baza               zapisuje błędy do bazy i zamyka naprawione wpisy;
                        bez tej opcji baza nie jest zmieniana
