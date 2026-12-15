@@ -23,7 +23,7 @@ use MARC::File::XML ( BinaryEncoding => 'utf8', RecordFormat => 'USMARC' );
 use POSIX           qw( strftime );
 use Time::HiRes     qw( time );
 
-our $KATALOG = '/home/rd/pk-daily-control/kontrola';
+our $KATALOG = '/home/rd/pk-daily-check/kontrola';
 my $ARCHIWUM = '/home/rd/polaczone-katalogi';
 my $CFG      = '/home/rd/tt/tt.cfg';
 
@@ -1135,7 +1135,7 @@ sub liczba_rdzeni () {
 }
 
 my $UZYCIE = <<'EOF';
-Użycie: pk-daily-control.pl [opcje]
+Użycie: pk-daily-check.pl [opcje]
 
   --baza               zapisuje błędy do bazy i zamyka naprawione wpisy;
                        bez tej opcji baza nie jest zmieniana

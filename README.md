@@ -1,18 +1,18 @@
-# pk-daily-control
+# pk-daily-check
 
 Codzienna kontrola jakości rekordów MARC 21 z połączonych katalogów (PK) Biblioteki Narodowej.
 
-Skrypt `pk-daily-control.pl` pobiera z [data.bn.org.pl](https://data.bn.org.pl) pełne zrzuty rekordów wzorcowych (`AUT`) i bibliograficznych (`BIB`), szuka w nich typowych błędów i porównuje listę rekordów z poprzednim przebiegiem. Błędy zapisuje do bazy MySQL (z opcją `--baza`), a wyniki do plików TSV w katalogu z datą przebiegu. Zrzuty czyta bezpośrednio w formacie ISO 2709, bez dzielenia na pliki i konwersji na XML, więc błędny tag nie przerywa pracy i nie wyłącza pozostałych kontroli.
+Skrypt `pk-daily-check.pl` pobiera z [data.bn.org.pl](https://data.bn.org.pl) pełne zrzuty rekordów wzorcowych (`AUT`) i bibliograficznych (`BIB`), szuka w nich typowych błędów i porównuje listę rekordów z poprzednim przebiegiem. Błędy zapisuje do bazy MySQL (z opcją `--baza`), a wyniki do plików TSV w katalogu z datą przebiegu. Zrzuty czyta bezpośrednio w formacie ISO 2709, bez dzielenia na pliki i konwersji na XML, więc błędny tag nie przerywa pracy i nie wyłącza pozostałych kontroli.
 
 Jest następcą `pk-daily.pl` (osobne repozytorium) i na razie działa równolegle z nim. Oba skrypty korzystają z tej samej tabeli `dbn`.
 
 ## Uruchamianie
 
 ```sh
-./pk-daily-control.pl --local          # próba na ostatnim pobranym zrzucie, baza bez zmian
-./pk-daily-control.pl --baza           # pobranie danych i zapis do bazy
-./pk-daily-control.pl --plik bibs.marc --typ BIB
-./pk-daily-control.pl --help           # wszystkie opcje
+./pk-daily-check.pl --local          # próba na ostatnim pobranym zrzucie, baza bez zmian
+./pk-daily-check.pl --baza           # pobranie danych i zapis do bazy
+./pk-daily-check.pl --plik bibs.marc --typ BIB
+./pk-daily-check.pl --help           # wszystkie opcje
 prove t/                          # testy
 ```
 

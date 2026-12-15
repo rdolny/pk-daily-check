@@ -10,7 +10,7 @@ use File::Temp qw( tempdir );
 use File::Path qw( make_path );
 use FindBin;
 
-require "$FindBin::Bin/../pk-daily-control.pl";
+require "$FindBin::Bin/../pk-daily-check.pl";
 our %opcje;
 
 my $F008 = '200101s2020    pl a          000 0 pol c';
