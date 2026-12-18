@@ -116,6 +116,18 @@ Stan wpisu wynika z kolumn: `lockbor` (kto wybrał), `reqdate` (zgłoszone), `sk
 
 Filtry, sortowanie, liczba wpisów na stronie i pola „rekord MARC” i „mail” są zapisywane w sesji (ciasteczko, 7 dni) i przechodzą między zakładkami; „Wyczyść filtry” je usuwa. Pozycja na liście (offset) zależy od zakładki i nie jest zapamiętywana.
 
+### Statystyka (`/statystyka`)
+
+Filtry: typ (AUT/BIB), twórca (z podpowiedziami; jak w liście przez LIKE, np. `WA%`), błąd i okres (domyślnie od pierwszego wpisu do dziś). Twórca i błąd zawężają wszystkie zestawienia; nazwa twórcy w tabeli twórców otwiera jego statystykę, a linki do listy przenoszą twórcę i błąd. Okres dotyczy wykresu, tabeli dziennej, liczby zamkniętych, średniego czasu zamknięcia i kolumny „zrobione w okresie”; pozostałe zestawienia pokazują stan bieżący.
+
+- **Podsumowanie:** otwarte wpisy, w Triage, zamknięte w okresie, średnia liczba dni od dodania do zamknięcia.
+- **Otwarte wpisy dzień po dniu:** wykres i tabela dni ze zmianami (dodane, zrobione, zamknięte bez wyboru, pominięte). Liczone z dat w tabeli `dbn`; wpisy usunięte z bazy nie są uwzględniane.
+- **Stan wg typu błędu**, osobno AUT i BIB: Triage, Wybrane, Zgłoszone, Pomijane, Zrobione, Zamknięte bez wyboru (`donedate` bez `lockbor`: skrypt albo „Zamknij naprawione”). Liczby z Triage prowadzą do listy.
+- **Wpisy w Triage wg twórcy** (20 największych, reszta rozwijana), z linkami do listy.
+- **Operatorzy** (imię i nazwisko z Koha; przy powtórzonych nazwach numer czytelnika) i **kilka błędów w tym samym polu** (jak „duplikaty” w starej aplikacji).
+
+Linki do listy zachowują sortowanie i liczbę wpisów z sesji, a filtry wpisów zastępują wskazanymi.
+
 ### Weryfikacja aktualnego rekordu
 
 Zrzut jest przetwarzany kilka–kilkanaście godzin po wykonaniu, więc błąd mógł już zostać poprawiony. Przy każdym wpisie (BIB i AUT) aplikacja pobiera aktualny rekord z `https://isoalma.bn.org.pl/cgi-bin/marc?mmsid=MMS` i sprawdza go tymi samymi kontrolami co `pk-daily-check.pl` (skrypt jest wczytywany jako biblioteka). Wynik: błąd nadal występuje, błędu już nie ma, rekordu nie ma w katalogu albo nie da się sprawdzić. Obok jest aktualny rekord z podświetlonym polem.

@@ -4,6 +4,7 @@ use DBI;
 use POSIX qw( strftime );
 use DBNApp::Model::Zgloszenia;
 use DBNApp::Model::Koha;
+use DBNApp::Model::Statystyka;
 use DBNApp::MARC;
 use DBNApp::Maile;
 use DBNApp::Weryfikacja;
@@ -28,9 +29,19 @@ sub startup ($self) {
     }
     $self->helper( zgloszenia => sub ($c) { DBNApp::Model::Zgloszenia->new( dbh => $c->db_dbn ) } );
     $self->helper( koha       => sub ($c) { DBNApp::Model::Koha->new( dbh => $c->db_koha ) } );
+    $self->helper( statystyka => sub ($c) { DBNApp::Model::Statystyka->new( dbh => $c->db_dbn ) } );
     $self->helper( dzis       => sub ($c) { strftime( '%Y-%m-%d', localtime ) } );
     $self->helper( marc_tekst => sub ( $c, $xml ) { DBNApp::MARC::xml_na_tekst($xml) } );
     $self->helper( operator   => sub ($c) { $c->session('bor') } );
+
+    # Adres listy z filtrami z sesji (sortowanie, liczba na stronie itp.),
+    # w których filtry wpisów zastępuje podanymi, np. typ => 'b', info => '...'
+    $self->helper( url_lista => sub ( $c, $stan, %filtry ) {
+        my $p = Mojo::Parameters->new( $c->session('filtry') // '' );
+        $p->remove($_) for grep { /^(typ|info|bez|f_\w+)$/ } @{ $p->names };
+        $p->append( map { ( $_ => $filtry{$_} ) } sort keys %filtry );
+        return $c->url_for( 'lista', stan => $stan )->query($p);
+    } );
 
     # Adres zakładki z filtrami zapisanymi w sesji
     $self->helper( url_zakladki => sub ( $c, $stan ) {
@@ -61,6 +72,7 @@ sub startup ($self) {
         return undef;
     } );
     $zalogowany->get('/')->to( cb => sub ($c) { $c->redirect_to( 'lista', stan => 'triage' ) } );
+    $zalogowany->get('/statystyka')->to('statystyka#pokaz')->name('statystyka');
     $zalogowany->get('/zgloszenia/:stan')->to('zgloszenia#lista')->name('lista');
     $zalogowany->post('/zgloszenia/akcja')->to('zgloszenia#akcja')->name('akcja');
     $zalogowany->get('/zgloszenia/weryfikuj/<id:num>')->to('zgloszenia#weryfikuj')->name('weryfikuj');

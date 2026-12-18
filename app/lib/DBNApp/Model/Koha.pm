@@ -24,6 +24,15 @@ sub zaloguj ( $self, $login, $haslo ) {
     };
 }
 
+# { borrowernumber => "Imię Nazwisko" }
+sub nazwy ( $self, @bor ) {
+    @bor = grep {/^\d+$/} @bor or return {};
+    my $w = $self->dbh->selectall_arrayref(
+        'SELECT borrowernumber, firstname, surname FROM borrowers WHERE borrowernumber IN (' . join( ',', ('?') x @bor ) . ')',
+        undef, @bor );
+    return { map { $_->[0] => join( ' ', grep {length} $_->[1] // '', $_->[2] // '' ) } @$w };
+}
+
 # Porównanie w stałym czasie
 sub _rowne ( $x, $y ) {
     return 0 unless length $x == length $y;

@@ -16,6 +16,7 @@
         <%= $s->{nazwa} %> <span class="licznik"><%= stash('liczniki')->{$s->{id}} // '' %></span>
       </a>
     % }
+    <a href="<%= url_for('statystyka') %>" class="<%= current_route('statystyka') ? 'wybrana' : '' %>">Statystyka</a>
   </nav>
   <form method="post" action="<%= url_for('logout') %>" class="uzytkownik">
     <%= session 'nazwa' %>

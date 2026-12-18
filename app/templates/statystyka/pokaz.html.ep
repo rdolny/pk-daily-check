@@ -1,0 +1,201 @@
+% layout 'default';
+% title 'DBN – statystyka';
+% my %typy = (a => 'AUT', b => 'BIB');
+% my $liczba = sub { my $s = int(shift // 0); 1 while $s =~ s/^(\d+)(\d{3})/$1\x{a0}$2/; $s };
+
+<form method="get" action="<%= url_for('statystyka') %>" class="filtry">
+  <label>Typ
+    <select name="typ">
+      % for my $t (['', 'wszystkie'], ['a', 'AUT'], ['b', 'BIB']) {
+        <option value="<%= $t->[0] %>" <%= $typ eq $t->[0] ? 'selected' : '' %>><%= $t->[1] %></option>
+      % }
+    </select>
+  </label>
+  <label>Twórca
+    <input type="text" name="tworca" value="<%= $tworca %>" list="lista-tworcow" size="12" placeholder="np. WA N albo WA%">
+    <datalist id="lista-tworcow">
+      % for my $x (@$wszyscy_tworcy) {
+        <option value="<%= $x->{tworca} %>"><%= $x->{razem} %> w Triage</option>
+      % }
+    </datalist>
+  </label>
+  <label>Błąd
+    <select name="info">
+      <option value="">wszystkie</option>
+      % for my $tb (@$typy_bledow) {
+        <option value="<%= $tb->{info} %>" <%= $info eq $tb->{info} ? "selected" : "" %>><%= $tb->{info} %></option>
+      % }
+    </select>
+  </label>
+  <label>Okres od <input type="date" name="od" value="<%= $od %>"></label>
+  <label>do <input type="date" name="do" value="<%= $do %>"></label>
+  <button type="submit">Pokaż</button>
+  <a href="<%= url_for('statystyka') %>">Wyczyść filtry</a>
+</form>
+% my %lf = ((length $tworca ? (f_tworca => $tworca) : ()), (length $info ? (info => $info) : ()));
+% if (%lf) {
+  <p class="aktywne-filtry">Tylko wpisy:
+    <%= join ' · ', (length $tworca ? "twórca $tworca" : ()), (length $info ? "błąd „${info}”" : ()) %>
+  </p>
+% }
+
+<section class="kafle">
+  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{otwarte}) %></span>otwarte wpisy</div>
+  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{triage}) %></span>w Triage</div>
+  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{zamkniete}) %></span>zamknięte w okresie</div>
+  <div class="kafel"><span class="kafel-liczba"><%= defined $podsumowanie->{sredni_czas} ? sprintf('%.1f', $podsumowanie->{sredni_czas}) =~ s/\./,/r : '–' %></span>dni średnio od dodania do zamknięcia (w okresie)</div>
+</section>
+
+<section>
+  <h2>Otwarte wpisy dzień po dniu</h2>
+  <figure class="wykres" id="wykres-otwarte">
+    <div class="wykres-plotno"></div>
+    <div class="wykres-podpowiedz" hidden></div>
+    <figcaption class="podpowiedz">Liczba otwartych wpisów na koniec dnia (bez pomijanych). Skoki w górę to dni, w których skrypt dodał wiele wpisów.</figcaption>
+  </figure>
+  <script type="application/json" id="dane-przeplywu"><%== Mojo::JSON::to_json($przeplyw) %></script>
+  <details>
+    <summary>Tabela dzienna (dni ze zmianami)</summary>
+    <table class="tabela">
+      <thead><tr><th>Dzień</th><th>Dodane</th><th>Zrobione</th><th>Zamknięte bez wyboru</th><th>Pominięte</th><th>Otwarte na koniec dnia</th></tr></thead>
+      <tbody>
+      % for my $d (reverse @$przeplyw) {
+        % next unless $d->{dodane} || $d->{zrobione} || $d->{zamkniete} || $d->{pominiete};
+        <tr><td><%= $d->{dzien} %></td>
+          % for my $k (qw( dodane zrobione zamkniete pominiete otwarte )) {
+            <td class="liczba"><%= $liczba->($d->{$k}) %></td>
+          % }
+        </tr>
+      % }
+      </tbody>
+    </table>
+  </details>
+</section>
+
+% for my $t (grep { !$typ || $_ eq $typ } qw( a b )) {
+  % my $s = $stan_bledow->{$t} or next;
+  <section>
+    <h2>Stan wpisów wg typu błędu – <%= $typy{$t} %></h2>
+    <table class="tabela">
+      <thead><tr><th>Błąd</th>
+        % for my $k (@$kolumny) {
+          <th><%= $k->[1] %></th>
+        % }
+        <th>Razem</th></tr></thead>
+      <tbody>
+      % my %suma;
+      % for my $blad (sort keys %$s) {
+        <tr><td><%= $blad %></td>
+          % my $razem = 0;
+          % for my $k (@$kolumny) {
+            % my $n = $s->{$blad}{$k->[0]} // 0;
+            % $razem += $n; $suma{$k->[0]} += $n;
+            <td class="liczba">
+              % if ($k->[0] eq 'triage' && $n) {
+                <a href="<%= url_lista('triage', %lf, typ => $t, info => $blad) %>"><%= $liczba->($n) %></a>
+              % } else {
+                <%= $n ? $liczba->($n) : '' %>
+              % }
+            </td>
+          % }
+          <td class="liczba"><%= $liczba->($razem) %></td>
+        </tr>
+      % }
+      </tbody>
+      <tfoot><tr><th>Razem</th>
+        % my $razem = 0;
+        % for my $k (@$kolumny) {
+          % $razem += $suma{$k->[0]} // 0;
+          <th class="liczba"><%= $liczba->($suma{$k->[0]}) %></th>
+        % }
+        <th class="liczba"><%= $liczba->($razem) %></th></tr></tfoot>
+    </table>
+  </section>
+% }
+
+<section>
+  <h2>Wpisy w Triage wg twórcy</h2>
+  % my @t = @$tworcy;
+  % my $tabela = begin
+    % my ($lista) = @_;
+    <table class="tabela">
+      <thead><tr><th>Twórca</th>
+        % for my $t (grep { !$typ || $_ eq $typ } qw( a b )) {
+          <th><%= $typy{$t} %></th>
+        % }
+        % if (!$typ) {
+          <th>Razem</th>
+        % }
+      </tr></thead>
+      <tbody>
+      % for my $x (@$lista) {
+        <tr><td><a href="<%= url_for('statystyka')->query(typ => $typ, tworca => $x->{tworca}, info => $info, od => $od, do => $do) %>"
+                   title="Statystyka tego twórcy"><%= $x->{tworca} %></a></td>
+          % for my $t (grep { !$typ || $_ eq $typ } qw( a b )) {
+            <td class="liczba">
+              % if ($x->{$t}) {
+                <a href="<%= url_lista('triage', %lf, typ => $t, f_tworca => $x->{tworca}) %>"><%= $liczba->($x->{$t}) %></a>
+              % }
+            </td>
+          % }
+          % if (!$typ) {
+            <td class="liczba"><%= $liczba->($x->{razem}) %></td>
+          % }
+        </tr>
+      % }
+      </tbody>
+    </table>
+  % end
+  %= $tabela->([ @t[0 .. ($#t < 19 ? $#t : 19)] ])
+  % if (@t > 20) {
+    <details>
+      <summary>Pozostali twórcy (<%= @t - 20 %>)</summary>
+      %= $tabela->([ @t[20 .. $#t] ])
+    </details>
+  % }
+</section>
+
+<section>
+  <h2>Operatorzy</h2>
+  % if (@$operatorzy) {
+    <table class="tabela">
+      <thead><tr><th>Osoba</th><th>Wybrane</th><th>Zgłoszone</th><th>Pomijane</th><th>Zrobione</th><th>Zrobione w okresie</th></tr></thead>
+      <tbody>
+      % for my $o (@$operatorzy) {
+        <tr><td><%= $o->{nazwa} %></td>
+          % for my $k (qw( wybrane zgloszone pomijane zrobione zrobione_w_okresie )) {
+            <td class="liczba"><%= $o->{$k} ? $liczba->($o->{$k}) : '' %></td>
+          % }
+        </tr>
+      % }
+      </tbody>
+    </table>
+  % } else {
+    <p>Nikt jeszcze nie wybrał żadnego wpisu.</p>
+  % }
+</section>
+
+<section>
+  <h2>Kilka błędów w tym samym polu</h2>
+  <p class="podpowiedz">Otwarte wpisy tego samego rekordu, pola i podpola z różnymi błędami – zwykle wystarczy jedno zgłoszenie.</p>
+  % if (@$duplikaty) {
+    <details>
+      <summary><%= scalar @$duplikaty %> pól</summary>
+      <table class="tabela">
+        <thead><tr><th>Rekord</th><th>Pole</th><th>Błędy</th></tr></thead>
+        <tbody>
+        % for my $d (@$duplikaty) {
+          <tr>
+            <td><a href="<%= url_lista('triage', f_bnid => $d->{bnid}) %>"><%= $d->{bnid} %></a></td>
+            <td><%= $d->{tag} %><%= length($d->{code}) ? "\$$d->{code}" : '' %></td>
+            <td><%= join ', ', @{ $d->{bledy} } %></td>
+          </tr>
+        % }
+        </tbody>
+      </table>
+    </details>
+  % } else {
+    <p>Brak.</p>
+  % }
+</section>
+%= javascript url_for('/statystyka.js')
