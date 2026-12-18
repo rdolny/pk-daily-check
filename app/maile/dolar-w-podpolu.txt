@@ -1,0 +1,32 @@
+Temat: znak $ w treści podpola
+% my @zle   = grep { $_->{blad} } map { @{ $_->{podpola} } } @$pola_xml;
+% my %kody  = map { $_ => 1 } map { $_->{tekst} =~ / (\$[0-9a-z])(?= )/g } @zle;
+% my @kody  = map { "„$_”" } sort keys %kody;
+% my $co    = @kody > 1 ? 'występują ciągi ' . join( ', ', @kody )
+%           : @kody     ? "występuje ciąg $kody[0]"
+%           :             'występuje znak $';
+% my $gdzie = ($w->{code} // '') =~ /^[0-9a-z]$/ ? "w treści podpola $w->{tag}\$$w->{code}" : "w polu $w->{tag}";
+
+Dzień dobry,
+
+<%= $w_rekordzie %> <%= $gdzie %> <%= $co %> (podpole oznaczone strzałką):
+% if (@$pola_xml) {
+%   for my $p (@$pola_xml) {
+
+<datafield tag="<%= $p->{tag} %>" ind1="<%= $p->{ind1} %>" ind2="<%= $p->{ind2} %>">
+%     for my $sf (@{ $p->{podpola} }) {
+  <subfield code="<%= $sf->{code} %>"><%= $sf->{tekst} %></subfield><%= $sf->{blad} ? '   <--' : '' %>
+%     }
+</datafield>
+%   }
+% } else {
+%   for my $l (@$pola) {
+<%= $l %>
+%   }
+% }
+
+Wygląda to na kod podpola wpisany jako zwykły tekst, bez separatora podpola, przez co kolejne podpola zostały zapisane jako część jednego.
+
+Proszę o korektę.
+
+<%= $podpis %>

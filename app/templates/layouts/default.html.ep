@@ -11,7 +11,7 @@
 <header class="naglowek">
   <nav class="zakladki">
     % for my $s (@{ stash('stany') // [] }) {
-      <a href="<%= url_for('lista', stan => $s->{id}) %>"
+      <a href="<%= url_zakladki($s->{id}) %>"
          class="<%= ($s->{id} eq (stash('stan') // '')) ? 'wybrana' : '' %>">
         <%= $s->{nazwa} %> <span class="licznik"><%= stash('liczniki')->{$s->{id}} // '' %></span>
       </a>

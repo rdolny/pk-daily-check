@@ -1,0 +1,12 @@
+Temat: Prośba o korektę lub usunięcie pola
+
+Dzień dobry,
+
+<%= $w_rekordzie %> pole <%= $w->{tag} %> wydaje się pozbawione wartości informacyjnej (nie zawiera liter ani cyfr):
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o uzupełnienie albo usunięcie pola.
+
+<%= $podpis %>

@@ -1,0 +1,16 @@
+Temat: błędne kodowanie znaków w rekordzie
+
+Dzień dobry,
+
+<%= $w_rekordzie %> w polu <%= $w->{tag} %> występują znaki zapisane w niewłaściwym kodowaniu:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% if (@$znaki) {
+(znaki oznaczone w nawiasach: <%= join ', ', @$znaki %>)
+% }
+Prawdopodobnie tekst został wklejony lub zaimportowany w innym kodowaniu niż UTF-8.
+
+Proszę o korektę.
+
+<%= $podpis %>

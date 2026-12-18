@@ -113,3 +113,25 @@ prove -l t/                              # testy (SQLite, bez prawdziwej bazy)
 Logowanie kontem czytelnika Koha (tabela `borrowers`). Dane dostępu do baz `dbn` i `koha` są w `/home/rd/tt/tt.cfg`.
 
 Stan wpisu wynika z kolumn: `lockbor` (kto wybrał), `reqdate` (zgłoszone), `skipdate` (pomijane), `donedate` (zrobione). Triage to wpisy niewybrane i niezamknięte; wpisy zamknięte przez skrypt (`donedate` bez `lockbor`) do niego nie trafiają. Każdy operator zmienia tylko wpisy wolne albo własne.
+
+Filtry, sortowanie, liczba wpisów na stronie i pola „rekord MARC” i „mail” są zapisywane w sesji (ciasteczko, 7 dni) i przechodzą między zakładkami; „Wyczyść filtry” je usuwa. Pozycja na liście (offset) zależy od zakładki i nie jest zapamiętywana.
+
+### Szablony maili (`app/maile/`)
+
+Każdy typ błędu ma plik z szablonem maila do BN: nazwa błędu małymi literami, bez polskich znaków, z `-` zamiast spacji i znaków specjalnych, np. `cyfry w 100$a` → `cyfry-w-100-a.txt`. Gdy pliku brak, używany jest `_domyslny.txt`. Test `app/t/maile.t` sprawdza, czy każdy typ z `%INFO_BAZY` ma swój szablon, więc nowy błąd w skrypcie wymaga też nowego szablonu.
+
+Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Szablon to Mojo::Template: `<%= … %>` wstawia wartość, wiersz zaczynający się od `%` jest kodem Perla. Dostępne zmienne:
+
+| Zmienna | Zawartość |
+|---|---|
+| `$w` | wpis z tabeli `dbn`, np. `$w->{bnid}`, `$w->{tag}`, `$w->{code}`, `$w->{haslo}`, `$w->{enter}` |
+| `$aut` | 1 dla rekordu wzorcowego, 0 dla bibliograficznego |
+| `$w_rekordzie` | „w rekordzie wzorcowym „hasło” (id)” albo „w rekordzie bibliograficznym id (tytuł)” |
+| `$pola` | wiersze pola z błędem, tylko te, których błąd dotyczy |
+| `$pola_xml` | te same pola z podziałem na podpola: `tag`, `ind1`, `ind2`, `podpola` (`code`, `tekst`, `blad` – 1 przy podpolu z błędem); szablon `dolar-w-podpolu.txt` wypisuje je jak MARCXML |
+| `$pole` | funkcja: `$pole->('008')` zwraca wiersze danego pola |
+| `$rekord` | cały rekord jako tekst |
+| `$znaki` | niewłaściwe znaki z `$pola`, np. `U+00A0 (twarda spacja)` |
+| `$podpis` | imię i nazwisko zalogowanej osoby |
+
+Zmiany w szablonach działają od razu, bez restartu aplikacji. W aplikacji mail jest pod każdym wpisem (pole „mail” w filtrach rozwija wszystkie). Link „Otwórz w programie pocztowym” zawiera treść, jeśli adres nie przekracza 1800 znaków; dłuższą treść trzeba skopiować.

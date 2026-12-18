@@ -13,6 +13,10 @@
     #     koha => { dsn => 'dbi:mysql:koha', user => '...', pass => '...' },
     # },
 
+    # Adresat maili ze zgłoszeniami i katalog z szablonami (domyślnie app/maile)
+    # mail_do => 'b.systemowy@bn.org.pl',
+    # maile   => '/home/rd/pk-daily-check/app/maile',
+
     # Ciasteczko tylko przez HTTPS (za Apache z SSL)
     secure_cookie => 1,
 

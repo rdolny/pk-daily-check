@@ -88,3 +88,11 @@ fieldset { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
 .logowanie { max-width: 28rem; margin: 3rem auto; }
 .logowanie form { display: flex; flex-direction: column; gap: .6rem; }
 .logowanie input { width: 100%; }
+
+.mail-tresc {
+  white-space: pre-wrap;
+  font-family: system-ui, sans-serif;
+  padding: .5rem;
+  margin: .3rem 0;
+}
+.mail p { margin: .3rem 0; }

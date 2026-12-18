@@ -1,0 +1,13 @@
+Temat: etykieta pola spoza MARC
+
+Dzień dobry,
+
+<%= $w_rekordzie %> występuje pole <%= $w->{tag} %>:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+Pole to nie występuje w formacie MARC 21.
+
+Proszę o korektę.
+
+<%= $podpis %>

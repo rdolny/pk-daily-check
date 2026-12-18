@@ -5,6 +5,7 @@ use POSIX qw( strftime );
 use DBNApp::Model::Zgloszenia;
 use DBNApp::Model::Koha;
 use DBNApp::MARC;
+use DBNApp::Maile;
 
 sub startup ($self) {
     my $config = $self->plugin(
@@ -29,6 +30,19 @@ sub startup ($self) {
     $self->helper( dzis       => sub ($c) { strftime( '%Y-%m-%d', localtime ) } );
     $self->helper( marc_tekst => sub ( $c, $xml ) { DBNApp::MARC::xml_na_tekst($xml) } );
     $self->helper( operator   => sub ($c) { $c->session('bor') } );
+
+    # Adres zakładki z filtrami zapisanymi w sesji
+    $self->helper( url_zakladki => sub ( $c, $stan ) {
+        my $url = $c->url_for( 'lista', stan => $stan );
+        $url->query( Mojo::Parameters->new( $c->session('filtry') ) ) if $c->session('filtry');
+        return $url;
+    } );
+
+    my $maile = DBNApp::Maile->new(
+        katalog => $config->{maile} // $self->home->child('maile')->to_string,
+        $config->{mail_do} ? ( adres => $config->{mail_do} ) : (),
+    );
+    $self->helper( maile => sub ($c) {$maile} );
 
     my $r = $self->routes;
     $r->get('/login')->to('auth#formularz')->name('login');

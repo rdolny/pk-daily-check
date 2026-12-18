@@ -1,0 +1,12 @@
+Temat: Prośba o korektę rekordu – <%= $w->{info} %>
+
+Dzień dobry,
+
+<%= $w_rekordzie %> w polu <%= $w->{tag} %> wykryto błąd: <%= $w->{info} %>.
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o sprawdzenie i korektę.
+
+<%= $podpis %>

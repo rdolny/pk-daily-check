@@ -1,0 +1,13 @@
+Temat: niepowtarzalne pole powielone w rekordzie
+
+Dzień dobry,
+
+<%= $w_rekordzie %> pole <%= $w->{tag} %> występuje wielokrotnie:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+choć według formatu MARC 21 powinno być niepowtarzalne.
+
+Proszę o korektę.
+
+<%= $podpis %>

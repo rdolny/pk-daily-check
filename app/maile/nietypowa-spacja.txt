@@ -1,0 +1,16 @@
+Temat: nietypowa spacja w treści pola
+
+Dzień dobry,
+
+<%= $w_rekordzie %> w polu <%= $w->{tag} %> zamiast zwykłej spacji występuje inny znak odstępu (oznaczony niżej w nawiasie kwadratowym):
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% if (@$znaki) {
+<%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
+% }
+Taki odstęp wygląda jak spacja, ale utrudnia wyszukiwanie.
+
+Proszę o zastąpienie go zwykłą spacją.
+
+<%= $podpis %>

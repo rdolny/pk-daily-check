@@ -1,0 +1,12 @@
+Temat: Prośba o korektę rekordu – brak wymaganego podpola
+
+Dzień dobry,
+
+<%= $w_rekordzie %> w polu <%= $w->{tag} %> brak wymaganego podpola $<%= $w->{code} %>:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o korektę.
+
+<%= $podpis %>

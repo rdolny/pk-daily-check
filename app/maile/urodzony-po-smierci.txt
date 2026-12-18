@@ -1,0 +1,12 @@
+Temat: data urodzenia późniejsza niż data śmierci
+
+Dzień dobry,
+
+<%= $w_rekordzie %> w polu <%= $w->{tag} %>$d data urodzenia jest późniejsza niż data śmierci:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o sprawdzenie i korektę dat.
+
+<%= $podpis %>

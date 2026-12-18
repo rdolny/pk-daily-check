@@ -1,0 +1,13 @@
+Temat: niepowtarzalne podpole powielone w polu
+
+Dzień dobry,
+
+<%= $w_rekordzie %> podpole <%= $w->{tag} %>$<%= $w->{code} %> występuje wielokrotnie:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+choć według formatu MARC 21 powinno być niepowtarzalne.
+
+Proszę o korektę.
+
+<%= $podpis %>

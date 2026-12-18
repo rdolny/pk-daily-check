@@ -13,9 +13,32 @@ my %AKCJE_STANU = (
     zrobione  => [ [ wyczysc => 'Cofnij do wybranych' ] ],
 );
 
+# Parametry widoku zapamiętywane w sesji (bez offset, który zależy od zakładki)
+sub filtr ($nazwa) { $nazwa =~ /^(typ|info|bez|sort|kier|limit|marc|mail|f_\w+)$/ }
+
 sub lista ($c) {
     my $stan = $c->stash('stan');
     return $c->reply->not_found unless $DBNApp::Model::Zgloszenia::STAN{$stan};
+
+    # Filtry z adresu zapisujemy w sesji; adres bez filtrów dostaje zapisane
+    my $query = $c->req->url->query;
+    if ( $c->param('wyczysc') ) {
+        delete $c->session->{filtry};
+        return $c->redirect_to( 'lista', stan => $stan );
+    }
+    if ( grep { filtr($_) } @{ $query->names } ) {
+        my @pary = @{ $query->pairs };
+        my $zapis = Mojo::Parameters->new;
+        while ( my ( $k, $v ) = splice @pary, 0, 2 ) {
+            $zapis->append( $k => $v ) if filtr($k);
+        }
+        $c->session( filtry => $zapis->to_string );
+    }
+    elsif ( my $zapis = $c->session('filtry') ) {
+        my $url = $c->url_for( 'lista', stan => $stan )->query( Mojo::Parameters->new($zapis) );
+        $url->query->merge( offset => $c->param('offset') ) if $c->param('offset');
+        return $c->redirect_to($url);
+    }
 
     my $limit = $c->param('limit') // 20;
     $limit = 20 unless grep { $_ eq $limit } @LIMITY;
@@ -36,7 +59,10 @@ sub lista ($c) {
         limit    => $limit,
         offset   => $offset,
     );
-    $_->{txt} = $c->marc_tekst( $_->{xml} ) for @$wiersze;
+    for my $w (@$wiersze) {
+        $w->{txt}  = $c->marc_tekst( $w->{xml} );
+        $w->{mail} = $c->maile->przygotuj( $w, $w->{txt}, $c->session('nazwa') );
+    }
 
     $c->render(
         template => 'zgloszenia/lista',

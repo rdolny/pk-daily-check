@@ -1,0 +1,15 @@
+Temat: Prośba o sprawdzenie dat rekordu/publikacji
+% my $mm = substr $w->{enter} // '', 2, 2;
+
+Dzień dobry,
+
+proszę o sprawdzenie i ewentualną korektę dat <%= $w_rekordzie %>:
+% for my $l ($pole->('008'), $pole->('260')) {
+<%= $l %>
+% }
+Data utworzenia rekordu (008/00-05) znacznie poprzedza datę publikacji (008/07-10 lub 260$c).
+% if ($mm =~ /^\d\d$/ && ($mm eq '00' || $mm > 12)) {
+Zapis w 008/00-05 jest też niepoprawny: <%= $mm %> nie może być miesiącem.
+% }
+
+<%= $podpis %>

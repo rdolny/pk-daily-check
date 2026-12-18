@@ -1,0 +1,12 @@
+Temat: daty biograficzne w 100$c, zamiast w 100$d
+
+Dzień dobry,
+
+<%= $w_rekordzie %> daty biograficzne zapisano w podpolu 100$c, zamiast w 100$d :
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o korektę.
+
+<%= $podpis %>

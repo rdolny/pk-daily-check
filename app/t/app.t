@@ -54,6 +54,13 @@ $t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne', csrf_token 
 # Lista
 $t->get_ok('/zgloszenia/triage')->status_is(200)->content_like(qr/Jan Kowalski/)->text_like( '.licznik' => qr/3/ )
   ->element_count_is( 'article.wpis', 3 )->content_like(qr/\$a Kowalski, Jan \$d 1900-1980/);
+$t->get_ok(q{/zgloszenia/triage?mail=1&info=wielokrotne+niepowtarzalne})->status_is(200)
+  ->element_exists(q{details.mail[open]})
+  ->text_is( q{details.mail p span.kopiuj} => q{b.systemowy@bn.org.pl} )
+  ->content_like(qr/niepowtarzalne pole powielone w rekordzie/)
+  ->content_like(qr/pole 100 występuje wielokrotnie/)
+  ->content_like(qr/Jan Kowalski\s*<\/pre>/)
+  ->element_exists(q{details.mail a[href^="mailto:b.systemowy@bn.org.pl?subject="]});
 $t->get_ok('/zgloszenia/nieznany')->status_is(404);
 
 # Filtry
@@ -64,6 +71,21 @@ $t->get_ok('/zgloszenia/triage?f_haslo=%25ó%25')->element_count_is( 'article.wp
 $t->get_ok("/zgloszenia/triage?f_haslo=x'%20OR%201=1%20--")->status_is(200)->element_count_is( 'article.wpis', 0 );
 $t->get_ok('/zgloszenia/triage?sort=haslo;DROP%20TABLE%20dbn&limit=1&offset=1')->status_is(200)
   ->element_count_is( 'article.wpis', 1 )->content_like(qr/Kowalski/);
+
+# Filtry zapamiętane w sesji: zakładka bez parametrów dostaje ostatnie filtry
+$t->get_ok('/zgloszenia/triage?typ=b&bez=dolar+w+podpolu&limit=5&offset=1')->status_is(200)
+  ->element_exists('a[href="/zgloszenia/wybrane?typ=b&bez=dolar+w+podpolu&limit=5"]');
+$t->get_ok('/zgloszenia/wybrane')->status_is(302)
+  ->header_is( Location => '/zgloszenia/wybrane?typ=b&bez=dolar+w+podpolu&limit=5' );
+$t->get_ok('/zgloszenia/triage')->status_is(302);
+$t->get_ok('/zgloszenia/triage?typ=b&bez=dolar+w+podpolu&limit=5')->element_count_is( 'article.wpis', 1 )
+  ->element_exists('select[name=typ] option[value=b][selected]')
+  ->element_exists('select[name=limit] option[selected]:not([value])');
+$t->get_ok('/zgloszenia/triage?typ=a')->status_is(200);
+$t->get_ok('/zgloszenia/triage')->header_is( Location => '/zgloszenia/triage?typ=a' );
+$t->get_ok('/zgloszenia/triage?wyczysc=1')->status_is(302)->header_is( Location => '/zgloszenia/triage' );
+$t->get_ok('/zgloszenia/triage')->status_is(200)->element_count_is( 'article.wpis', 3 )
+  ->element_exists('a[href="/zgloszenia/wybrane"]');
 
 # Akcje
 $t->get_ok('/zgloszenia/triage');

@@ -1,0 +1,12 @@
+Temat: dopowiedzenie w 100$d, zamiast w 100$c
+
+Dzień dobry,
+
+<%= $w_rekordzie %> podpole 100$d nie zawiera dat biograficznych:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+
+Proszę o korektę.
+
+<%= $podpis %>

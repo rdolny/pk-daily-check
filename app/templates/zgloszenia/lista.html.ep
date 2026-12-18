@@ -38,6 +38,7 @@
     </select>
   </label>
   <label><input type="checkbox" name="marc" value="1" <%= param('marc') ? 'checked' : '' %>> rekord MARC</label>
+  <label><input type="checkbox" name="mail" value="1" <%= param('mail') ? 'checked' : '' %>> mail</label>
   <details <%= (grep { length(param("f_$_") // '') } @$kolumny) || @{ $c->every_param('bez') } ? 'open' : '' %>>
     <summary>Więcej filtrów</summary>
     <p class="podpowiedz">Wartość jest porównywana przez LIKE: % zastępuje dowolny ciąg znaków, _ jeden znak.</p>
@@ -54,7 +55,7 @@
     </fieldset>
   </details>
   <button type="submit">Pokaż</button>
-  <a href="<%= url_for('lista', stan => $stan) %>">Wyczyść filtry</a>
+  <a href="<%= url_for('lista', stan => $stan)->query(wyczysc => 1) %>">Wyczyść filtry</a>
 </form>
 
 <nav class="stronicowanie">
@@ -116,6 +117,21 @@
         <summary>Rekord MARC</summary>
         <pre class="marc"><% for my $l (split /\n/, $w->{txt}) { %><span class="<%= substr($l, 0, 3) eq ($w->{tag} // '') ? 'pole-bledu' : '' %>"><%= $l %></span>
 <% } %></pre>
+      </details>
+      % my $m = $w->{mail};
+      <details class="mail" <%= param('mail') ? 'open' : '' %>>
+        <summary>Mail<%= $m->{wlasny} || $m->{blad} ? '' : ' (szablon ogólny – brak pliku dla tego błędu)' %></summary>
+        % if ($m->{blad}) {
+          <p class="blad"><%= $m->{blad} %></p>
+        % } else {
+          <p>
+            Do: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $m->{do} %></span> ·
+            <a href="<%= $m->{mailto} %>">Otwórz w programie pocztowym</a><%= $m->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
+          </p>
+          <p>Temat: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $m->{temat} %></span></p>
+          <pre class="kopiuj mail-tresc" title="Kliknij, aby skopiować"><%= $m->{tresc} %></pre>
+          <p class="podpowiedz">Szablon: maile/<%= $m->{szablon} %></p>
+        % }
       </details>
     </article>
   % }
