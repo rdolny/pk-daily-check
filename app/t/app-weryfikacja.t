@@ -56,7 +56,7 @@ $t->post_ok( '/login' => form =>
       { login => 'jan', haslo => 'tajne', csrf_token => $t->tx->res->dom->at('input[name=csrf_token]')->val } );
 
 # Miejsce na wynik tylko przy rekordach BIB
-$t->get_ok('/zgloszenia/triage')->element_count_is( '.weryfikacja[data-url]', 5 )
+$t->get_ok('/zgloszenia/triage?limit=20')->element_count_is( '.weryfikacja[data-url]', 5 )
   ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/1"]')
   ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/3"]');
 

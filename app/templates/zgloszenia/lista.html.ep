@@ -39,8 +39,12 @@
   </label>
   <label><input type="checkbox" name="marc" value="1" <%= param('marc') ? 'checked' : '' %>> rekord MARC</label>
   <label><input type="checkbox" name="mail" value="1" <%= param('mail') ? 'checked' : '' %>> mail</label>
-  <details <%= (grep { length(param("f_$_") // '') } @$kolumny) || @{ $c->every_param('bez') } ? 'open' : '' %>>
+  <details <%= (grep { length(param($_) // '') } (map { "f_$_" } @$kolumny), 'dodane_od', 'dodane_do') || @{ $c->every_param('bez') } ? 'open' : '' %>>
     <summary>Więcej filtrów</summary>
+    <div class="pola-filtrow">
+      <label>dodane od <input type="date" name="dodane_od" value="<%= param('dodane_od') // '' %>"></label>
+      <label>do <input type="date" name="dodane_do" value="<%= param('dodane_do') // '' %>"></label>
+    </div>
     <p class="podpowiedz">Wartość jest porównywana przez LIKE: % zastępuje dowolny ciąg znaków, _ jeden znak.</p>
     <div class="pola-filtrow">
       % for my $k (@$kolumny) {
@@ -139,7 +143,7 @@
         % } else {
           <p>
             Do: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $m->{do} %></span> ·
-            <a href="<%= $m->{mailto} %>">Otwórz w programie pocztowym</a><%= $m->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
+            <a href="<%= $m->{mailto} %>" target="_blank" rel="noopener">Otwórz w programie pocztowym</a><%= $m->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
           </p>
           <p>Temat: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $m->{temat} %></span></p>
           <pre class="kopiuj mail-tresc" title="Kliknij, aby skopiować"><%= $m->{tresc} %></pre>

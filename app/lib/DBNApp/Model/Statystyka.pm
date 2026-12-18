@@ -29,7 +29,8 @@ my $STAN = q{
 };
 my $OTWARTY = 'donedate IS NULL AND skipdate IS NULL';
 
-# Filtry: { typ => 'a'|'b', tworca => wzorzec LIKE, info => typ błędu };
+# Filtry: { typ => 'a'|'b', tworca => wzorzec LIKE, info => typ błędu,
+#           dodane_od, dodane_do => RRRR-MM-DD (data dodania wpisu) };
 # zamiast hasha można podać sam typ. Zwraca ( warunek SQL, wartości ).
 sub _filtr ($f) {
     $f = { typ => $f } unless ref $f;
@@ -37,6 +38,10 @@ sub _filtr ($f) {
     if ( ( $f->{typ} // '' ) =~ /^([ab])$/ ) { push @w, 'bnid LIKE ?'; push @b, "$1%" }
     if ( length( $f->{tworca} // '' ) )      { push @w, 'tworca LIKE ?'; push @b, $f->{tworca} }
     if ( length( $f->{info} // '' ) )        { push @w, 'info = ?'; push @b, $f->{info} }
+    for ( [ dodane_od => '>=' ], [ dodane_do => '<=' ] ) {
+        my ( $k, $op ) = @$_;
+        if ( ( $f->{$k} // '' ) =~ /^\d{4}-\d\d-\d\d$/ ) { push @w, "insdate $op ?"; push @b, $f->{$k} }
+    }
     return ( @w ? join( ' AND ', @w ) : '1 = 1', @b );
 }
 
@@ -71,6 +76,23 @@ sub tworcy ( $self, $f ) {
     while ( my $r = $sth->fetchrow_hashref ) {
         my $x = $t{ $r->{tworca} // '' } //= { tworca => $r->{tworca} // '', a => 0, b => 0, razem => 0 };
         $x->{ $r->{t} } += $r->{ile};
+        $x->{razem} += $r->{ile};
+    }
+    return [ sort { $b->{razem} <=> $a->{razem} || $a->{tworca} cmp $b->{tworca} } values %t ];
+}
+
+# Wszystkie wpisy wg twórcy i stanu (AUT i BIB razem):
+# [ { tworca, stany => { stan => liczba }, razem } ] malejąco wg liczby wpisów
+sub tworcy_stany ( $self, $f ) {
+    my ( $w, @b ) = _filtr($f);
+    my %t;
+    my $sth = $self->dbh->prepare( "
+        SELECT tworca, $STAN AS stan, COUNT(*) AS ile FROM dbn WHERE $w GROUP BY tworca, stan
+    " );
+    $sth->execute(@b);
+    while ( my $r = $sth->fetchrow_hashref ) {
+        my $x = $t{ $r->{tworca} // '' } //= { tworca => $r->{tworca} // '', stany => {}, razem => 0 };
+        $x->{stany}{ $r->{stan} } += $r->{ile};
         $x->{razem} += $r->{ile};
     }
     return [ sort { $b->{razem} <=> $a->{razem} || $a->{tworca} cmp $b->{tworca} } values %t ];
@@ -135,13 +157,18 @@ sub pierwszy_dzien ($self) {
     return $d;
 }
 
-# Podsumowanie: otwarte, w triage, zamknięte w okresie, średni czas zamknięcia (dni)
+# Podsumowanie: dodane, otwarte, w triage, zamknięte w okresie, średni czas zamknięcia (dni)
+# (otwarte, triage i dodane wg pełnego filtru, z datą dodania; zamknięte w
+# okresie bez względu na datę dodania)
 sub podsumowanie ( $self, $f, $od, $do ) {
     my ( $w, @b ) = _filtr($f);
     my %p;
-    @p{qw( otwarte triage )} = $self->dbh->selectrow_array( "
-        SELECT SUM($OTWARTY), SUM($OTWARTY AND lockbor IS NULL) FROM dbn WHERE $w
+    @p{qw( dodane otwarte triage )} = $self->dbh->selectrow_array( "
+        SELECT COUNT(*), SUM($OTWARTY), SUM($OTWARTY AND lockbor IS NULL) FROM dbn WHERE $w
     ", undef, @b );
+    my %baza = ref $f ? %$f : ( typ => $f );
+    delete @baza{qw( dodane_od dodane_do )};
+    ( $w, @b ) = _filtr( \%baza );
     my $sth = $self->dbh->prepare( "
         SELECT insdate, donedate FROM dbn
         WHERE $w AND donedate BETWEEN ? AND ? AND skipdate IS NULL
@@ -154,7 +181,7 @@ sub podsumowanie ( $self, $f, $od, $do ) {
     }
     $p{zamkniete}   = $n;
     $p{sredni_czas} = $n ? $suma / $n : undef;
-    $p{$_} //= 0 for qw( otwarte triage );
+    $p{$_} //= 0 for qw( dodane otwarte triage );
     return \%p;
 }
 

@@ -1,3 +1,5 @@
 kontrola/
 .env
 app/dbn_app.conf
+app/dbn_app.*.conf
+app/log/

@@ -14,7 +14,7 @@ my %AKCJE_STANU = (
 );
 
 # Parametry widoku zapamiętywane w sesji (bez offset, który zależy od zakładki)
-sub filtr ($nazwa) { $nazwa =~ /^(typ|info|bez|sort|kier|limit|marc|mail|f_\w+)$/ }
+sub filtr ($nazwa) { $nazwa =~ /^(typ|info|bez|dodane_od|dodane_do|sort|kier|limit|marc|mail|f_\w+)$/ }
 
 sub lista ($c) {
     my $stan = $c->stash('stan');
@@ -40,8 +40,8 @@ sub lista ($c) {
         return $c->redirect_to($url);
     }
 
-    my $limit = $c->param('limit') // 20;
-    $limit = 20 unless grep { $_ eq $limit } @LIMITY;
+    my $limit = $c->param('limit') // 1;
+    $limit = 1 unless grep { $_ eq $limit } @LIMITY;
     my $offset = $c->param('offset') // 0;
     $offset = 0 unless $offset =~ /^\d+$/;
 
@@ -53,6 +53,8 @@ sub lista ($c) {
         typ      => scalar $c->param('typ'),
         filtry   => \%filtry,
         info     => $c->every_param('info'),
+        dodane_od => scalar $c->param('dodane_od'),
+        dodane_do => scalar $c->param('dodane_do'),
         bez      => $c->every_param('bez'),
         sort     => scalar $c->param('sort'),
         kier     => scalar $c->param('kier'),
@@ -181,8 +183,10 @@ sub zamknij ($c) {
 }
 
 sub _wroc ($c) {
+    # Tylko adres listy w tej aplikacji (z prefiksem, gdy działa pod ścieżką)
     my $wroc = $c->param('wroc') // '';
-    return $wroc =~ m{^/zgloszenia/[a-z]+(\?.*)?$} ? $wroc : $c->url_for( 'lista', stan => 'triage' )->to_string;
+    my $baza = $c->req->url->base->path->to_string =~ s{/$}{}r;
+    return $wroc =~ m{^\Q$baza\E/zgloszenia/[a-z]+(\?.*)?$} ? $wroc : $c->url_for( 'lista', stan => 'triage' )->to_string;
 }
 
 my $MAX_W_MAILU = 200;
@@ -202,7 +206,7 @@ sub mail ($c) {
     }
     else {
         $c->flash( blad => 'Nie zaznaczono żadnego wpisu.' );
-        return $c->redirect_to($wroc);
+        return $c->redirect_to( Mojo::URL->new($wroc) );
     }
     my $pominiete = @ids ? @ids - @$wpisy : 0;
     my $za_duzo   = @$wpisy > $MAX_W_MAILU ? @$wpisy - $MAX_W_MAILU : 0;
@@ -230,7 +234,7 @@ sub akcja ($c) {
 
     if ( $c->validation->csrf_protect->has_error('csrf_token') ) {
         $c->flash( blad => 'Formularz wygasł, spróbuj ponownie.' );
-        return $c->redirect_to($wroc);
+        return $c->redirect_to( Mojo::URL->new($wroc) );
     }
     # Przycisk przy wierszu: wiersz=ID:akcja; przyciski u góry: akcja + zaznaczone id
     my ( $akcja, @ids );
@@ -243,17 +247,17 @@ sub akcja ($c) {
     }
     unless ( $KOMUNIKAT{$akcja} ) {
         $c->flash( blad => 'Nieznana akcja.' );
-        return $c->redirect_to($wroc);
+        return $c->redirect_to( Mojo::URL->new($wroc) );
     }
     unless (@ids) {
         $c->flash( blad => 'Nie zaznaczono żadnego wpisu.' );
-        return $c->redirect_to($wroc);
+        return $c->redirect_to( Mojo::URL->new($wroc) );
     }
     my $n   = $c->zgloszenia->ustaw( $akcja, $c->operator, $c->dzis, @ids );
     $c->app->log->info( sprintf '%s (bor %s): %s %d/%d [%s]',
         $c->session('nazwa') // '', $c->operator, $akcja, $n, scalar @ids, join ',', @ids );
     $c->flash( komunikat => "$KOMUNIKAT{$akcja}: $n z " . scalar(@ids) . '.' );
-    $c->redirect_to($wroc);
+    $c->redirect_to( Mojo::URL->new($wroc) );
 }
 
 1;

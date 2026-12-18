@@ -13,10 +13,35 @@ sub startup ($self) {
     my $config = $self->plugin(
         Config => { file => $ENV{DBN_APP_CONFIG} // $self->home->child('dbn_app.conf') } );
 
+    # Log do pliku (np. app/log/production.log); bez tego na STDERR
+    if ( my $log = $config->{log} ) {
+        $self->log->path($log);
+        $self->log->level( $config->{log_level} ) if $config->{log_level};
+    }
     $self->secrets( $config->{secrets} // die "Brak secrets w konfiguracji\n" );
     $self->sessions->cookie_name('dbnapp');
     $self->sessions->default_expiration( 7 * 24 * 3600 );
     $self->sessions->secure(1) if $config->{secure_cookie};
+
+    # Za Apache pod ścieżką, np. /dbn: adresy generowane z prefiksem, ciasteczko
+    # tylko dla tej ścieżki. Prefiks w żądaniu jest zdejmowany, więc działa
+    # ProxyPass /dbn/ http://127.0.0.1:8090/dbn/ (i też bez /dbn/ na końcu).
+    if ( my $prefiks = $config->{prefiks} ) {
+        my @czesci = grep {length} split m{/}, $prefiks;
+        $prefiks = join( '/', '', @czesci ) . '/';
+        $self->sessions->cookie_path( join '/', '', @czesci );
+        $self->hook( before_dispatch => sub ($c) {
+            my $url  = $c->req->url;
+            my $sciezka = $url->path;
+            my $p    = $sciezka->parts;
+            if ( @$p >= @czesci && join( '/', @$p[ 0 .. $#czesci ] ) eq join( '/', @czesci ) ) {
+                splice @$p, 0, scalar @czesci;
+                $sciezka->leading_slash(1);
+                $sciezka->trailing_slash(0) unless @$p;
+            }
+            $url->base->path($prefiks);
+        } );
+    }
 
     my $db = $config->{db} // _bazy_z_cfg( $config->{tt_cfg} // '/home/rd/tt/tt.cfg' );
 
@@ -33,12 +58,18 @@ sub startup ($self) {
     $self->helper( dzis       => sub ($c) { strftime( '%Y-%m-%d', localtime ) } );
     $self->helper( marc_tekst => sub ( $c, $xml ) { DBNApp::MARC::xml_na_tekst($xml) } );
     $self->helper( operator   => sub ($c) { $c->session('bor') } );
+    # Liczba z odstępami tysięcy (twarda spacja), np. 28 941
+    $self->helper( liczba => sub ( $c, $n ) {
+        my $s = int( $n // 0 );
+        1 while $s =~ s/^(-?\d+)(\d{3})/$1\x{a0}$2/;
+        return $s;
+    } );
 
     # Adres listy z filtrami z sesji (sortowanie, liczba na stronie itp.),
     # w których filtry wpisów zastępuje podanymi, np. typ => 'b', info => '...'
     $self->helper( url_lista => sub ( $c, $stan, %filtry ) {
         my $p = Mojo::Parameters->new( $c->session('filtry') // '' );
-        $p->remove($_) for grep { /^(typ|info|bez|f_\w+)$/ } @{ $p->names };
+        $p->remove($_) for grep { /^(typ|info|bez|dodane_od|dodane_do|f_\w+)$/ } @{ $p->names };
         $p->append( map { ( $_ => $filtry{$_} ) } sort keys %filtry );
         return $c->url_for( 'lista', stan => $stan )->query($p);
     } );

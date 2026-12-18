@@ -12,7 +12,6 @@ Dzień dobry,
 <%= $w_rekordzie %> <%= $gdzie %> <%= $co %> (podpole oznaczone strzałką):
 % if (@$pola_xml) {
 %   for my $p (@$pola_xml) {
-
 <datafield tag="<%= $p->{tag} %>" ind1="<%= $p->{ind1} %>" ind2="<%= $p->{ind2} %>">
 %     for my $sf (@{ $p->{podpola} }) {
   <subfield code="<%= $sf->{code} %>"><%= $sf->{tekst} %></subfield><%= $sf->{blad} ? '   <--' : '' %>

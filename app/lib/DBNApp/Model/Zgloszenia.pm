@@ -38,6 +38,12 @@ sub _warunki ( $self, $q ) {
         push @where, "$kol LIKE ?";
         push @bind,  $v;
     }
+    for ( [ dodane_od => '>=' ], [ dodane_do => '<=' ] ) {
+        my ( $k, $op ) = @$_;
+        next unless ( $q->{$k} // '' ) =~ /^\d{4}-\d\d-\d\d$/;
+        push @where, "insdate $op ?";
+        push @bind,  $q->{$k};
+    }
     for ( [ info => 'IN' ], [ bez => 'NOT IN' ] ) {
         my ( $klucz, $op ) = @$_;
         my @v = grep { length } @{ $q->{$klucz} // [] } or next;
@@ -52,7 +58,7 @@ sub lista ( $self, %q ) {
     my ( $where, @bind ) = $self->_warunki( \%q );
     my $sort = $KOLUMNA{ $q{sort} // '' } ? $q{sort} : 'haslo';
     my $kier = ( $q{kier} // '' ) eq 'desc' ? 'DESC' : 'ASC';
-    my ( $limit, $offset ) = ( int( $q{limit} // 20 ), int( $q{offset} // 0 ) );
+    my ( $limit, $offset ) = ( int( $q{limit} // 1 ), int( $q{offset} // 0 ) );
 
     my ($ile) = $self->dbh->selectrow_array( "SELECT COUNT(*) FROM dbn WHERE $where", undef, @bind );
     my $wiersze = $self->dbh->selectall_arrayref( "

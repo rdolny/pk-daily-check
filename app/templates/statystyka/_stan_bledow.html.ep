@@ -1,0 +1,44 @@
+% # Tabele „Stan wpisów wg typu błędu” (AUT, BIB). Stash: stan_bledow, kolumny,
+% # typy_rek (np. ['a','b']), link_triage (opcjonalnie: sub ($t, $blad) -> adres listy)
+% my %nazwa = (a => 'AUT', b => 'BIB');
+% my $link = stash('link_triage');
+% for my $t (@$typy_rek) {
+  % my $s = $stan_bledow->{$t} or next;
+  <section>
+    <h2>Stan wpisów wg typu błędu – <%= $nazwa{$t} %></h2>
+    <table class="tabela">
+      <thead><tr><th>Błąd</th>
+        % for my $k (@$kolumny) {
+          <th><%= $k->[1] %></th>
+        % }
+        <th>Razem</th></tr></thead>
+      <tbody>
+      % my %suma;
+      % for my $blad (sort keys %$s) {
+        <tr><td><%= $blad %></td>
+          % my $razem = 0;
+          % for my $k (@$kolumny) {
+            % my $n = $s->{$blad}{$k->[0]} // 0;
+            % $razem += $n; $suma{$k->[0]} += $n;
+            <td class="liczba">
+              % if ($link && $k->[0] eq 'triage' && $n) {
+                <a href="<%= $link->($t, $blad) %>"><%= liczba($n) %></a>
+              % } else {
+                <%= $n ? liczba($n) : '' %>
+              % }
+            </td>
+          % }
+          <td class="liczba"><%= liczba($razem) %></td>
+        </tr>
+      % }
+      </tbody>
+      <tfoot><tr><th>Razem</th>
+        % my $razem = 0;
+        % for my $k (@$kolumny) {
+          % $razem += $suma{$k->[0]} // 0;
+          <th class="liczba"><%= liczba($suma{$k->[0]}) %></th>
+        % }
+        <th class="liczba"><%= liczba($razem) %></th></tr></tfoot>
+    </table>
+  </section>
+% }

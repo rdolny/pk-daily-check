@@ -15,3 +15,39 @@
     <a href="https://katalog.sbsw.pl/cgi-bin/koha/opac-password-recovery.pl" target="_blank" rel="noopener">odzyskiwania hasła w katalogu</a>;
     wystarczy podać adres e-mail.</p>
 </section>
+
+<section class="statystyka-ogolna">
+%= include 'statystyka/_stan_bledow', typy_rek => [qw( a b )]
+
+  <section>
+    <h2>Wpisy wg twórcy</h2>
+    % my @t = @$tworcy_stany;
+    % my $tabela = begin
+      % my ($lista) = @_;
+      <table class="tabela">
+        <thead><tr><th>Twórca</th>
+          % for my $k (@$kolumny) {
+            <th><%= $k->[1] %></th>
+          % }
+          <th>Razem</th></tr></thead>
+        <tbody>
+        % for my $x (@$lista) {
+          <tr><td><%= $x->{tworca} %></td>
+            % for my $k (@$kolumny) {
+              <td class="liczba"><%= $x->{stany}{$k->[0]} ? liczba($x->{stany}{$k->[0]}) : '' %></td>
+            % }
+            <td class="liczba"><%= liczba($x->{razem}) %></td>
+          </tr>
+        % }
+        </tbody>
+      </table>
+    % end
+    %= $tabela->([ @t[0 .. ($#t < 19 ? $#t : 19)] ])
+    % if (@t > 20) {
+      <details>
+        <summary>Pozostali twórcy (<%= @t - 20 %>)</summary>
+        %= $tabela->([ @t[20 .. $#t] ])
+      </details>
+    % }
+  </section>
+</section>

@@ -110,15 +110,35 @@ morbo script/dbn-app                     # serwer deweloperski, http://127.0.0.1
 prove -l t/                              # testy (SQLite, bez prawdziwej bazy)
 ```
 
-Logowanie kontem czytelnika Koha (tabela `borrowers`). Dane dostępu do baz `dbn` i `koha` są w `/home/rd/tt/tt.cfg`.
+Logowanie kontem czytelnika Koha (tabela `borrowers`). Strona logowania pokazuje bez logowania ogólną statystykę (jak stara aplikacja): stan wpisów wg typu błędu dla AUT i BIB oraz wszystkie wpisy wg twórcy i stanu, bez linków do listy. Dane dostępu do baz `dbn` i `koha` są w `/home/rd/tt/tt.cfg`.
 
 Stan wpisu wynika z kolumn: `lockbor` (kto wybrał), `reqdate` (zgłoszone), `skipdate` (pomijane), `donedate` (zrobione). Triage to wpisy niewybrane i niezamknięte; wpisy zamknięte przez skrypt (`donedate` bez `lockbor`) do niego nie trafiają. Każdy operator zmienia tylko wpisy wolne albo własne.
 
-Filtry, sortowanie, liczba wpisów na stronie i pola „rekord MARC” i „mail” są zapisywane w sesji (ciasteczko, 7 dni) i przechodzą między zakładkami; „Wyczyść filtry” je usuwa. Pozycja na liście (offset) zależy od zakładki i nie jest zapamiętywana.
+Domyślnie lista pokazuje jeden wpis na stronie (do wyboru 1, 5, 10, 20, 50, 100). Filtry, sortowanie, liczba wpisów na stronie i pola „rekord MARC” i „mail” są zapisywane w sesji (ciasteczko, 7 dni) i przechodzą między zakładkami; „Wyczyść filtry” je usuwa. Pozycja na liście (offset) zależy od zakładki i nie jest zapamiętywana.
+
+### Uruchomienie produkcyjne (Apache, `/dbn/`)
+
+Serwer hypnotoad (prefork, 4 procesy) na `127.0.0.1:8090` jako usługa systemd, a Apache przekazuje do niego `https://katalog.sbsw.pl/dbn/`. Stara aplikacja (`/cgi-bin/dbn.pl`) działa nadal. Ustawienia produkcyjne są w `app/dbn_app.production.conf` (poza gitem), nakładanym na `dbn_app.conf` tylko w trybie production: `secure_cookie => 1`, `prefiks => '/dbn'`, `log`, `hypnotoad`. Morbo nadal używa samego `dbn_app.conf`.
+
+Pliki w `app/deploy/`:
+
+- `dbn-app.service`: usługa systemd (`Type=forking`, użytkownik `rd`);
+- `apache-dbn.conf`: `ProxyPass` dla `/dbn/`, kopiowany do `/etc/apache2/dbn-app.conf` i włączany (`Include`) w vhoście `katalog.sbsw.pl` (443) w `katalog.conf`;
+- `logrotate-dbn-app`: rotacja `app/log/production.log` (co tydzień, rok wstecz).
+
+```sh
+sudo cp app/deploy/dbn-app.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now dbn-app
+sudo cp app/deploy/apache-dbn.conf /etc/apache2/dbn-app.conf   # i Include w <VirtualHost *:443>
+sudo apache2ctl configtest && sudo systemctl reload apache2
+sudo cp app/deploy/logrotate-dbn-app /etc/logrotate.d/dbn-app
+```
+
+Po zmianach w kodzie lub szablonach stron: `sudo systemctl reload dbn-app` (hypnotoad podmienia procesy bez przerwy). Szablony maili są czytane przy każdym użyciu i reload nie jest potrzebny. Log: `app/log/production.log` (logowania, zmiany stanu z nazwą osoby i numerami wpisów, zamknięcia naprawionych).
 
 ### Statystyka (`/statystyka`)
 
-Filtry: typ (AUT/BIB), twórca (z podpowiedziami; jak w liście przez LIKE, np. `WA%`), błąd i okres (domyślnie od pierwszego wpisu do dziś). Twórca i błąd zawężają wszystkie zestawienia; nazwa twórcy w tabeli twórców otwiera jego statystykę, a linki do listy przenoszą twórcę i błąd. Okres dotyczy wykresu, tabeli dziennej, liczby zamkniętych, średniego czasu zamknięcia i kolumny „zrobione w okresie”; pozostałe zestawienia pokazują stan bieżący.
+Filtry: typ (AUT/BIB), twórca (z podpowiedziami; jak w liście przez LIKE, np. `WA%`), błąd i okres (domyślnie od pierwszego wpisu do dziś). Twórca i błąd zawężają wszystkie zestawienia; nazwa twórcy w tabeli twórców otwiera jego statystykę, a linki do listy przenoszą twórcę i błąd. Okres węższy niż całe dane zawęża podsumowanie (dodane, z nich otwarte, w Triage), stan wg typu błędu, twórców i „kilka błędów w tym samym polu” do wpisów **dodanych** w okresie, a linki do listy przenoszą zakres dat (filtry listy „dodane od/do”). Wykres z tabelą dzienną, „zamknięte w okresie”, średni czas zamknięcia i operatorzy dotyczą wszystkich wpisów (zamknięte liczone wg daty zamknięcia).
 
 - **Podsumowanie:** otwarte wpisy, w Triage, zamknięte w okresie, średnia liczba dni od dodania do zamknięcia.
 - **Otwarte wpisy dzień po dniu:** wykres i tabela dni ze zmianami (dodane, zrobione, zamknięte bez wyboru, pominięte). Liczone z dat w tabeli `dbn`; wpisy usunięte z bazy nie są uwzględniane.

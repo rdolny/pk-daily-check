@@ -52,7 +52,7 @@ $t->post_ok( '/login' => form => { login => 'jan', haslo => 'złe', csrf_token =
 $t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne', csrf_token => $csrf } )->status_is(302);
 
 # Lista
-$t->get_ok('/zgloszenia/triage')->status_is(200)->content_like(qr/Jan Kowalski/)->text_like( '.licznik' => qr/3/ )
+$t->get_ok('/zgloszenia/triage?limit=20')->status_is(200)->content_like(qr/Jan Kowalski/)->text_like( '.licznik' => qr/3/ )
   ->element_count_is( 'article.wpis', 3 )->content_like(qr/\$a Kowalski, Jan \$d 1900-1980/);
 $t->get_ok(q{/zgloszenia/triage?mail=1&info=wielokrotne+niepowtarzalne})->status_is(200)
   ->element_exists(q{details.mail[open]})
@@ -62,9 +62,11 @@ $t->get_ok(q{/zgloszenia/triage?mail=1&info=wielokrotne+niepowtarzalne})->status
   ->content_like(qr/Jan Kowalski\s*<\/pre>/)
   ->element_exists(q{details.mail a[href^="mailto:b.systemowy@bn.org.pl?subject="]});
 $t->get_ok('/zgloszenia/nieznany')->status_is(404);
+$t->get_ok('/zgloszenia/triage?typ=')->status_is(200)->element_count_is( 'article.wpis', 1, 'domyślnie 1 wpis na stronie' )
+  ->element_exists('select[name=limit] option[selected]:first-child');
 
 # Filtry
-$t->get_ok('/zgloszenia/triage?typ=b')->element_count_is( 'article.wpis', 2 );
+$t->get_ok('/zgloszenia/triage?typ=b&limit=20')->element_count_is( 'article.wpis', 2 );
 $t->get_ok('/zgloszenia/triage?info=dolar+w+podpolu')->element_count_is( 'article.wpis', 1 );
 $t->get_ok('/zgloszenia/triage?bez=dolar+w+podpolu&bez=nietypowa+spacja')->element_count_is( 'article.wpis', 1 );
 $t->get_ok('/zgloszenia/triage?f_haslo=%25ó%25')->element_count_is( 'article.wpis', 1 )->content_like(qr/Żółć/);
@@ -84,7 +86,7 @@ $t->get_ok('/zgloszenia/triage?typ=b&bez=dolar+w+podpolu&limit=5')->element_coun
 $t->get_ok('/zgloszenia/triage?typ=a')->status_is(200);
 $t->get_ok('/zgloszenia/triage')->header_is( Location => '/zgloszenia/triage?typ=a' );
 $t->get_ok('/zgloszenia/triage?wyczysc=1')->status_is(302)->header_is( Location => '/zgloszenia/triage' );
-$t->get_ok('/zgloszenia/triage')->status_is(200)->element_count_is( 'article.wpis', 3 )
+$t->get_ok('/zgloszenia/triage')->status_is(200)->element_count_is( 'article.wpis', 1 )
   ->element_exists('a[href="/zgloszenia/wybrane"]');
 
 # Akcje
@@ -97,7 +99,7 @@ $t->post_ok( '/zgloszenia/akcja' => form =>
       { akcja => 'wybierz', id => [ 1, 2 ], csrf_token => $csrf, wroc => '/zgloszenia/triage?typ=b' } )
   ->status_is(302)->header_is( Location => '/zgloszenia/triage?typ=b' );
 is $dbn->selectrow_array('SELECT COUNT(*) FROM dbn WHERE lockbor = 7'), 2, 'wybrane dwa wpisy';
-$t->get_ok('/zgloszenia/wybrane')->element_count_is( 'article.wpis', 2 )->content_like(qr/Wybrano: 2 z 2/);
+$t->get_ok('/zgloszenia/wybrane')->element_count_is( 'article.wpis', 1 )->text_like( '.stronicowanie span' => qr/z 2/ )->content_like(qr/Wybrano: 2 z 2/);
 
 $t->post_ok( '/zgloszenia/akcja' => form => { wiersz => '1:zgloszone', csrf_token => $csrf, wroc => 'https://zly.example/' } )
   ->status_is(302)->header_is( Location => '/zgloszenia/triage' );

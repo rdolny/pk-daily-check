@@ -32,7 +32,7 @@
     <section class="mail">
       <p>
         Do: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $mail->{do} %></span> ·
-        <a href="<%= $mail->{mailto} %>">Otwórz w programie pocztowym</a><%= $mail->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
+        <a href="<%= $mail->{mailto} %>" target="_blank" rel="noopener">Otwórz w programie pocztowym</a><%= $mail->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
       </p>
       <p>Temat: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $mail->{temat} %></span></p>
       <pre class="kopiuj mail-tresc" title="Kliknij, aby skopiować"><%= $mail->{tresc} %></pre>

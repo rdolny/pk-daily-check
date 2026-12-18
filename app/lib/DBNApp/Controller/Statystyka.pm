@@ -16,6 +16,12 @@ sub pokaz ($c) {
     s/^\s+|\s+$//g for $tworca, $info;
     my $f = { typ => $typ, tworca => $tworca, info => $info };
 
+    # Okres węższy niż całe dane: zestawienia stanu dotyczą wpisów dodanych w
+    # okresie; wykres, zamknięte w okresie i operatorzy – wszystkich wpisów
+    my $pierwszy = $model->pierwszy_dzien // $c->dzis;
+    my $caly     = $od le $pierwszy && $do ge $c->dzis;
+    my $fd       = $caly ? $f : { %$f, dodane_od => $od, dodane_do => $do };
+
     my $operatorzy = $model->operatorzy( $f, $od, $do );
     my $nazwy      = $c->koha->nazwy( map { $_->{lockbor} } @$operatorzy );
     $_->{nazwa} = $nazwy->{ $_->{lockbor} } // "czytelnik $_->{lockbor}" for @$operatorzy;
@@ -36,14 +42,15 @@ sub pokaz ($c) {
         typy_bledow  => $zgloszenia->typy_bledow,
         wszyscy_tworcy => $model->tworcy($typ),
         od           => $od,
+        caly         => $caly,
         do           => $do,
         kolumny      => \@DBNApp::Model::Statystyka::STANY,
-        podsumowanie => $model->podsumowanie( $f, $od, $do ),
-        stan_bledow  => $model->stan_wg_bledu($f),
-        tworcy       => $model->tworcy($f),
+        podsumowanie => $model->podsumowanie( $fd, $od, $do ),
+        stan_bledow  => $model->stan_wg_bledu($fd),
+        tworcy       => $model->tworcy($fd),
         przeplyw     => $model->przeplyw( $f, $od, $do ),
         operatorzy   => $operatorzy,
-        duplikaty    => $model->duplikaty($f),
+        duplikaty    => $model->duplikaty($fd),
     );
 }
 

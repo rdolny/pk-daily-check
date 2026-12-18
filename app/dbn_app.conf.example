@@ -1,4 +1,8 @@
 # Skopiuj jako dbn_app.conf (nie trafia do gita) i uzupełnij.
+# Ustawienia tylko dla serwera produkcyjnego (hypnotoad) można dać do
+# dbn_app.production.conf: są nakładane na dbn_app.conf, np.
+#   { secure_cookie => 1, prefiks => '/dbn' }
+# a dbn_app.conf zostaje dla morbo (np. secure_cookie => 0, bez prefiksu).
 {
     # Losowy ciąg do podpisywania ciasteczek sesji, np.:
     #   perl -MMojo::Util=b64_encode -e 'print b64_encode(join "", map { chr rand 256 } 1..32)'
@@ -24,8 +28,18 @@
     # Ciasteczko tylko przez HTTPS (za Apache z SSL)
     secure_cookie => 1,
 
+    # Ścieżka, pod którą Apache udostępnia aplikację (ProxyPass /dbn/ ...)
+    prefiks => '/dbn',
+
+    # Log do pliku (bez tego na STDERR); poziom domyślnie info w trybie production
+    # log       => '/home/rd/pk-daily-check/app/log/production.log',
+    # log_level => 'info',
+
+    # Serwer produkcyjny (systemd: deploy/dbn-app.service)
     hypnotoad => {
-        listen => ['http://127.0.0.1:8090'],
-        proxy  => 1,
+        listen   => ['http://127.0.0.1:8090'],
+        proxy    => 1,
+        workers  => 4,
+        pid_file => '/home/rd/pk-daily-check/app/log/hypnotoad.pid',
     },
 }

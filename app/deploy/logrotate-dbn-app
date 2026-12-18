@@ -1,0 +1,11 @@
+# sudo cp deploy/logrotate-dbn-app /etc/logrotate.d/dbn-app
+/home/rd/pk-daily-check/app/log/production.log {
+    su rd rd
+    weekly
+    rotate 52
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+}

@@ -57,10 +57,11 @@ my $csrf = $t->tx->res->dom->at('input[name=csrf_token]')->val;
 $t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne', csrf_token => $csrf } )->status_is(302);
 
 # Lista: link do maila ze wszystkimi błędami rekordu (otwarte, wolne albo moje)
-$t->get_ok('/zgloszenia/triage?sort=id')->status_is(200)
+$t->get_ok('/zgloszenia/triage?sort=id&limit=20')->status_is(200)
   ->element_exists('button[formaction="/zgloszenia/mail"]')
   ->element_count_is( 'a[href^="/zgloszenia/mail?bnid=b0000000000001"]', 1 )
-  ->element_exists_not('a[href^="/zgloszenia/mail?bnid=b0000000000002"]');
+  ->element_exists_not('a[href^="/zgloszenia/mail?bnid=b0000000000002"]')
+  ->element_exists('details.mail a[href^="mailto:"][target=_blank]');
 
 # Wszystkie błędy rekordu: jeden rekord, dwa błędy, bez wpisu innej osoby i zamkniętego
 $t->get_ok('/zgloszenia/mail?bnid=b0000000000001&wroc=/zgloszenia/triage?sort=id')->status_is(200)
@@ -68,7 +69,8 @@ $t->get_ok('/zgloszenia/mail?bnid=b0000000000001&wroc=/zgloszenia/triage?sort=id
   ->element_count_is( 'input[name=id]', 2 )
   ->element_exists('input[name=id][value=1]')->element_exists('input[name=id][value=2]')
   ->element_exists('input[name=wroc][value="/zgloszenia/triage?sort=id"]')
-  ->element_exists('button[name=akcja][value=zglos]');
+  ->element_exists('button[name=akcja][value=zglos]')
+  ->element_exists('section.mail a[href^="mailto:"][target=_blank]');
 my $tresc = $t->tx->res->dom->at('pre.mail-tresc')->text;
 my $temat = $t->tx->res->dom->at('section.mail p:nth-of-type(2) span')->text;
 like $temat, qr/– b0000000000001$/, 'temat z numerem rekordu';
@@ -76,7 +78,7 @@ like $tresc, qr/^Dzień dobry,\n\nw rekordzie bibliograficznym b0000000000001 \(
 is scalar( () = $tresc =~ /Dzień dobry/g ), 1, 'jedno powitanie';
 is scalar( () = $tresc =~ /Jan Kowalski/g ), 1, 'jeden podpis';
 like $tresc, qr/\nW tym rekordzie w polu 245 zamiast zwykłej spacji/, 'treść błędu z szablonu, od wielkiej litery';
-like $tresc, qr/<subfield code="a">Historia \$x 20 w\.<\/subfield>   <--/, 'dolar w widoku XML';
+like $tresc, qr/<subfield code="a">Historia \$x 20 w\.<\/subfield>   <--\n<\/datafield>/, 'dolar w widoku XML';
 like $tresc, qr/Jan Kowalski\n$/, 'podpis na końcu';
 unlike $tresc, qr/tag spoza MARC|^1\. Rekord/m, 'bez wpisu innej osoby i bez numeracji przy jednym rekordzie';
 like $tresc, qr/\(twarda spacja\)\.\nTaki odstęp wygląda jak spacja/, 'niepowtarzające się objaśnienie przy błędzie, w pierwotnym układzie';
@@ -120,7 +122,7 @@ is_deeply $stan{2}, [ 7, $dzis ], 'mój wpis zgłoszony';
 is_deeply $stan{3}, [ 8, undef ], 'wpis innej osoby bez zmian';
 is_deeply $stan{4}, [ undef, undef ], 'zamknięty bez zmian';
 is_deeply $stan{6}, [ 7, undef ], 'pomijany bez zmian';
-$t->get_ok('/zgloszenia/zgloszone?sort=id')->element_count_is( 'article.wpis', 2 );
+$t->get_ok('/zgloszenia/zgloszone?sort=id&limit=20')->element_count_is( 'article.wpis', 2 );
 
 # Mail z zakładki Zgłoszone (ponowne zgłoszenie) nadal możliwy
 $t->get_ok('/zgloszenia/mail?bnid=b0000000000001')->status_is(200)->element_count_is( 'input[name=id]', 2 )

@@ -1,7 +1,6 @@
 % layout 'default';
 % title 'DBN – statystyka';
 % my %typy = (a => 'AUT', b => 'BIB');
-% my $liczba = sub { my $s = int(shift // 0); 1 while $s =~ s/^(\d+)(\d{3})/$1\x{a0}$2/; $s };
 
 <form method="get" action="<%= url_for('statystyka') %>" class="filtry">
   <label>Typ
@@ -32,17 +31,25 @@
   <button type="submit">Pokaż</button>
   <a href="<%= url_for('statystyka') %>">Wyczyść filtry</a>
 </form>
-% my %lf = ((length $tworca ? (f_tworca => $tworca) : ()), (length $info ? (info => $info) : ()));
+% my %lf = ((length $tworca ? (f_tworca => $tworca) : ()), (length $info ? (info => $info) : ()),
+%           ($caly ? () : (dodane_od => $od, dodane_do => $do)));
+% my $okres = $od eq $do ? "dodane $od" : "dodane od $od do $do";
 % if (%lf) {
   <p class="aktywne-filtry">Tylko wpisy:
-    <%= join ' · ', (length $tworca ? "twórca $tworca" : ()), (length $info ? "błąd „${info}”" : ()) %>
+    <%= join ' · ', (length $tworca ? "twórca $tworca" : ()), (length $info ? "błąd „${info}”" : ()), ($caly ? () : $okres) %>
+    % if (!$caly) {
+      <span class="podpowiedz">(wykres, zamknięte w okresie i operatorzy – wszystkie wpisy)</span>
+    % }
   </p>
 % }
 
 <section class="kafle">
-  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{otwarte}) %></span>otwarte wpisy</div>
-  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{triage}) %></span>w Triage</div>
-  <div class="kafel"><span class="kafel-liczba"><%= $liczba->($podsumowanie->{zamkniete}) %></span>zamknięte w okresie</div>
+  % if (!$caly) {
+    <div class="kafel"><span class="kafel-liczba"><%= liczba($podsumowanie->{dodane}) %></span>dodane w okresie</div>
+  % }
+  <div class="kafel"><span class="kafel-liczba"><%= liczba($podsumowanie->{otwarte}) %></span><%= $caly ? 'otwarte wpisy' : 'z nich nadal otwarte' %></div>
+  <div class="kafel"><span class="kafel-liczba"><%= liczba($podsumowanie->{triage}) %></span>w Triage</div>
+  <div class="kafel"><span class="kafel-liczba"><%= liczba($podsumowanie->{zamkniete}) %></span>zamknięte w okresie</div>
   <div class="kafel"><span class="kafel-liczba"><%= defined $podsumowanie->{sredni_czas} ? sprintf('%.1f', $podsumowanie->{sredni_czas}) =~ s/\./,/r : '–' %></span>dni średnio od dodania do zamknięcia (w okresie)</div>
 </section>
 
@@ -63,7 +70,7 @@
         % next unless $d->{dodane} || $d->{zrobione} || $d->{zamkniete} || $d->{pominiete};
         <tr><td><%= $d->{dzien} %></td>
           % for my $k (qw( dodane zrobione zamkniete pominiete otwarte )) {
-            <td class="liczba"><%= $liczba->($d->{$k}) %></td>
+            <td class="liczba"><%= liczba($d->{$k}) %></td>
           % }
         </tr>
       % }
@@ -72,46 +79,7 @@
   </details>
 </section>
 
-% for my $t (grep { !$typ || $_ eq $typ } qw( a b )) {
-  % my $s = $stan_bledow->{$t} or next;
-  <section>
-    <h2>Stan wpisów wg typu błędu – <%= $typy{$t} %></h2>
-    <table class="tabela">
-      <thead><tr><th>Błąd</th>
-        % for my $k (@$kolumny) {
-          <th><%= $k->[1] %></th>
-        % }
-        <th>Razem</th></tr></thead>
-      <tbody>
-      % my %suma;
-      % for my $blad (sort keys %$s) {
-        <tr><td><%= $blad %></td>
-          % my $razem = 0;
-          % for my $k (@$kolumny) {
-            % my $n = $s->{$blad}{$k->[0]} // 0;
-            % $razem += $n; $suma{$k->[0]} += $n;
-            <td class="liczba">
-              % if ($k->[0] eq 'triage' && $n) {
-                <a href="<%= url_lista('triage', %lf, typ => $t, info => $blad) %>"><%= $liczba->($n) %></a>
-              % } else {
-                <%= $n ? $liczba->($n) : '' %>
-              % }
-            </td>
-          % }
-          <td class="liczba"><%= $liczba->($razem) %></td>
-        </tr>
-      % }
-      </tbody>
-      <tfoot><tr><th>Razem</th>
-        % my $razem = 0;
-        % for my $k (@$kolumny) {
-          % $razem += $suma{$k->[0]} // 0;
-          <th class="liczba"><%= $liczba->($suma{$k->[0]}) %></th>
-        % }
-        <th class="liczba"><%= $liczba->($razem) %></th></tr></tfoot>
-    </table>
-  </section>
-% }
+%= include 'statystyka/_stan_bledow', typy_rek => [ grep { !$typ || $_ eq $typ } qw( a b ) ], link_triage => sub { my ($t, $blad) = @_; url_lista('triage', %lf, typ => $t, info => $blad) }
 
 <section>
   <h2>Wpisy w Triage wg twórcy</h2>
@@ -134,12 +102,12 @@
           % for my $t (grep { !$typ || $_ eq $typ } qw( a b )) {
             <td class="liczba">
               % if ($x->{$t}) {
-                <a href="<%= url_lista('triage', %lf, typ => $t, f_tworca => $x->{tworca}) %>"><%= $liczba->($x->{$t}) %></a>
+                <a href="<%= url_lista('triage', %lf, typ => $t, f_tworca => $x->{tworca}) %>"><%= liczba($x->{$t}) %></a>
               % }
             </td>
           % }
           % if (!$typ) {
-            <td class="liczba"><%= $liczba->($x->{razem}) %></td>
+            <td class="liczba"><%= liczba($x->{razem}) %></td>
           % }
         </tr>
       % }
@@ -164,7 +132,7 @@
       % for my $o (@$operatorzy) {
         <tr><td><%= $o->{nazwa} %></td>
           % for my $k (qw( wybrane zgloszone pomijane zrobione zrobione_w_okresie )) {
-            <td class="liczba"><%= $o->{$k} ? $liczba->($o->{$k}) : '' %></td>
+            <td class="liczba"><%= $o->{$k} ? liczba($o->{$k}) : '' %></td>
           % }
         </tr>
       % }

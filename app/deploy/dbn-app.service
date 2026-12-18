@@ -1,0 +1,22 @@
+# Aplikacja DBN (obsługa zgłoszeń) – hypnotoad na 127.0.0.1:8090, za Apache pod /dbn/
+#   sudo cp deploy/dbn-app.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dbn-app
+# Po zmianach w kodzie: sudo systemctl reload dbn-app (bez przerwy w działaniu)
+[Unit]
+Description=DBN - obsluga zgloszen (Mojolicious, hypnotoad)
+After=network.target mariadb.service
+
+[Service]
+Type=forking
+User=rd
+Group=rd
+WorkingDirectory=/home/rd/pk-daily-check/app
+PIDFile=/home/rd/pk-daily-check/app/log/hypnotoad.pid
+ExecStart=/usr/bin/hypnotoad /home/rd/pk-daily-check/app/script/dbn-app
+ExecReload=/usr/bin/hypnotoad /home/rd/pk-daily-check/app/script/dbn-app
+ExecStop=/usr/bin/hypnotoad -s /home/rd/pk-daily-check/app/script/dbn-app
+KillMode=process
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
