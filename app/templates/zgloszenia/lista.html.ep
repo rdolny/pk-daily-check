@@ -78,6 +78,9 @@
       <button type="submit" name="akcja" value="<%= $ak->[0] %>"
         <%== $ak->[0] eq 'usun' ? 'data-potwierdz="Usunąć zaznaczone wpisy z bazy?"' : '' %>><%= $ak->[1] %> zaznaczone</button>
     % }
+    % if ($stan =~ /^(triage|wybrane|zgloszone)$/) {
+      <button type="submit" formaction="<%= url_for('mail_zbiorczy') %>">Mail zbiorczy z zaznaczonych</button>
+    % }
   </div>
 
   % for my $w (@$wiersze) {
@@ -105,6 +108,11 @@
           % if ($w->{$d->[0]}) {
             · <%= $d->[1] %> <%= $w->{$d->[0]} %>
           % }
+        % }
+        % my $nb = $bledy_rekordow->{$w->{bnid}} // 0;
+        % if ($nb > 1 && !$w->{donedate} && !$w->{skipdate}) {
+          · <a href="<%= url_for('mail_zbiorczy')->query(bnid => $w->{bnid}, wroc => url_with->to_string) %>"
+               title="Jeden mail ze wszystkimi otwartymi błędami tego rekordu">mail ze wszystkimi błędami rekordu (<%= $nb %>)</a>
         % }
         <span class="wpis-akcje">
           % for my $ak (@$akcje) {

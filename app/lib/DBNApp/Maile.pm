@@ -22,6 +22,19 @@ use DBNApp::MARC;
 #   $rekord       cały rekord jako tekst
 #   $znaki        niewłaściwe znaki w $pola, np. "U+00A0 (twarda spacja)"
 #   $podpis       imię i nazwisko zalogowanej osoby
+#   $zbiorczy     1, gdy treść trafi do maila zbiorczego ($w_rekordzie to
+#                 wtedy „w tym rekordzie”, a rekord jest nazwany w nagłówku)
+#
+# Mail zbiorczy (kilka wpisów): szablon _zbiorczy.txt, a w nim
+#   $rekordy      [ { nr, w_rekordzie, aut, bnid, mms, haslo, tworca,
+#                     bledy => [ treść bez powitania i podpisu, ... ] } ]
+#   $ile_bledow   liczba wpisów
+#   $tematy       różne tematy maili pojedynczych
+#   $objasnienia  objaśnienia powtarzające się przy kilku błędach (część
+#                 szablonu po wierszu „---”), usunięte z $rekordy:
+#                 [ { tekst, rekordy => [ nr ], pola => [ tag ], bledy => [ info ] } ]
+#   $wspolne      1, gdy jest jedno objaśnienie dla wszystkich błędów
+#   $podpis       jak wyżej
 
 has 'katalog';
 has adres => 'b.systemowy@bn.org.pl';
@@ -111,7 +124,7 @@ sub _pola_xml_bledu ( $info, $w ) {
 }
 
 # Zwraca { temat, tresc, do, mailto, szablon, blad }
-sub przygotuj ( $self, $w, $rekord, $podpis ) {
+sub przygotuj ( $self, $w, $rekord, $podpis, $zbiorczy = 0 ) {
     my $info  = $w->{info} // '';
     my $nazwa = $self->plik($info);
     my $plik  = path( $self->katalog, "$nazwa.txt" );
@@ -126,9 +139,7 @@ sub przygotuj ( $self, $w, $rekord, $podpis ) {
     my @znaki = map { "U+$_ (" . $self->nazwa_znaku($_) . ')' } sort keys %kody;
 
     my $aut = substr( $w->{bnid} // '', 0, 1 ) eq 'a' ? 1 : 0;
-    my $w_rekordzie = $aut
-      ? "w rekordzie wzorcowym „$w->{haslo}” ($w->{bnid})"
-      : "w rekordzie bibliograficznym $w->{bnid} ($w->{haslo})";
+    my $w_rekordzie = $zbiorczy ? 'w tym rekordzie' : _w_rekordzie($w);
 
     my $mt = Mojo::Template->new( vars => 1, encoding => 'UTF-8' );
     my $wynik = $mt->render_file(
@@ -143,24 +154,113 @@ sub przygotuj ( $self, $w, $rekord, $podpis ) {
             rekord      => $rekord,
             znaki       => \@znaki,
             podpis      => $podpis // '',
+            zbiorczy    => $zbiorczy ? 1 : 0,
         }
     );
-    return { blad => "Błąd w szablonie $plik: $wynik", szablon => $plik->basename } if ref $wynik;
+    my ( $temat, $tresc, $blad ) = _temat_tresc( $wynik, $plik );
+    return { blad => $blad, szablon => $plik->basename } if $blad;
+    # Wiersz „---” oddziela część o rekordzie od objaśnienia i prośby; w mailu
+    # zbiorczym powtarzające się objaśnienia trafiają raz na koniec
+    $tresc =~ s/^---[ \t]*\n//mg unless $zbiorczy;
+    return { %{ $self->_mail( $temat, $tresc ) }, szablon => $plik->basename, wlasny => $plik->basename ne '_domyslny.txt' };
+}
 
+sub _w_rekordzie ($w) {
+    return substr( $w->{bnid} // '', 0, 1 ) eq 'a'
+      ? "w rekordzie wzorcowym „$w->{haslo}” ($w->{bnid})"
+      : "w rekordzie bibliograficznym $w->{bnid} ($w->{haslo})";
+}
+
+sub _temat_tresc ( $wynik, $plik ) {
+    return ( undef, undef, "Błąd w szablonie $plik: $wynik" ) if ref $wynik;
     my ( $naglowek, $tresc ) = split /\n\s*\n/, $wynik, 2;
     my ($temat) = ( $naglowek // '' ) =~ /^Temat:\s*(.*)/;
-    return { blad => "Szablon $plik nie zaczyna się od wiersza „Temat: …”", szablon => $plik->basename }
-      unless defined $temat;
-    $tresc = trim( $tresc // '' ) . "\n";
+    return ( undef, undef, "Szablon $plik nie zaczyna się od wiersza „Temat: …”" ) unless defined $temat;
+    return ( trim($temat), trim( $tresc // '' ) . "\n" );
+}
 
+# Treść maila pojedynczego bez powitania i podpisu, od wielkiej litery,
+# podzielona na ( część o rekordzie, objaśnienie ) wierszem „---”
+sub _srodek ( $tresc, $podpis ) {
+    my @l = split /\n/, trim($tresc);
+    shift @l while @l && $l[0] =~ /^(Dzień dobry|Szanowni Państwo)\b.*,\s*$|^\s*$/;
+    pop @l while @l && ( $l[-1] =~ /^\s*$/ || length($podpis) && trim( $l[-1] ) eq trim($podpis) );
+    my $t = join "\n", @l;
+    my ( $rekord, $objasnienie ) = split /^---[ \t]*$/m, $t, 2;
+    $t =~ s/^---[ \t]*\n//mg;
+    return ( ucfirst trim($rekord), trim( $objasnienie // '' ), ucfirst trim($t) );
+}
+
+# Mail zbiorczy z wpisów: [ [ wpis, rekord jako tekst ], ... ], w kolejności rekordów.
+# Objaśnienie (część szablonu po „---”) powtarzające się dosłownie przy kilku
+# błędach trafia raz na koniec, do $objasnienia; pozostałe zostają przy błędzie.
+# Zwraca to samo co przygotuj, a przy błędach szablonów pojedynczych także
+# bledy => [ "bnid info: komunikat" ].
+sub zbiorczy ( $self, $wpisy, $podpis ) {
+    $podpis //= '';
+    my ( @rekordy, %rekord, @bledy, %tematy, @tematy, @czesci );
+    for (@$wpisy) {
+        my ( $w, $tekst ) = @$_;
+        my $m = $self->przygotuj( $w, $tekst, $podpis, 1 );
+        if ( $m->{blad} ) { push @bledy, "$w->{bnid} $w->{info}: $m->{blad}"; next }
+        push @tematy, $m->{temat} unless $tematy{ $m->{temat} }++;
+        my $r = $rekord{ $w->{bnid} } //= do {
+            push @rekordy, {
+                nr          => @rekordy + 1,
+                w_rekordzie => _w_rekordzie($w),
+                aut         => substr( $w->{bnid}, 0, 1 ) eq 'a' ? 1 : 0,
+                ( map { $_ => $w->{$_} } qw( bnid mms haslo tworca ) ),
+                bledy       => [],
+            };
+            $rekordy[-1];
+        };
+        my ( $o_rekordzie, $objasnienie, $calosc ) = _srodek( $m->{tresc}, $podpis );
+        push @czesci, { rekord => $r, w => $w, tekst => $o_rekordzie, objasnienie => $objasnienie, calosc => $calosc };
+    }
+
+    my ( %ile, @objasnienia, %objasnienie );
+    $ile{ $_->{objasnienie} }++ for grep { length $_->{objasnienie} } @czesci;
+    for my $c (@czesci) {
+        my $o = $c->{objasnienie};
+        if ( length $o && $ile{$o} > 1 ) {
+            my $x = $objasnienie{$o} //= do { push @objasnienia, { tekst => $o, rekordy => [], pola => [], bledy => [] }; $objasnienia[-1] };
+            push @{ $x->{rekordy} }, $c->{rekord}{nr} unless grep { $_ == $c->{rekord}{nr} } @{ $x->{rekordy} };
+            push @{ $x->{pola} },    $c->{w}{tag}     unless grep { $_ eq $c->{w}{tag} } @{ $x->{pola} };
+            push @{ $x->{bledy} },   $c->{w}{info}    unless grep { $_ eq $c->{w}{info} } @{ $x->{bledy} };
+            push @{ $c->{rekord}{bledy} }, $c->{tekst};
+        }
+        else {
+            push @{ $c->{rekord}{bledy} }, $c->{calosc};
+        }
+    }
+    # Objaśnienie wspólne dla wszystkich błędów: bez wskazania, czego dotyczy
+    my $wszystkie = @objasnienia == 1 && $ile{ $objasnienia[0]{tekst} } == @czesci;
+
+    my $plik = path( $self->katalog, '_zbiorczy.txt' );
+    my $wynik = Mojo::Template->new( vars => 1, encoding => 'UTF-8' )->render_file(
+        $plik,
+        {
+            rekordy     => \@rekordy,
+            ile_bledow  => scalar @czesci,
+            tematy      => \@tematy,
+            objasnienia => \@objasnienia,
+            wspolne     => $wszystkie ? 1 : 0,
+            podpis      => $podpis,
+        }
+    );
+    my ( $temat, $tresc, $blad ) = _temat_tresc( $wynik, $plik );
+    return { blad => $blad, bledy => \@bledy, szablon => $plik->basename } if $blad;
+    $tresc =~ s/\n{3,}/\n\n/g;
+    return { %{ $self->_mail( $temat, $tresc ) }, szablon => $plik->basename, bledy => \@bledy };
+}
+
+sub _mail ( $self, $temat, $tresc ) {
     my $mailto = 'mailto:' . $self->adres . '?subject=' . url_escape( encode( "UTF-8", $temat ) );
     my $z_trescia = $mailto . '&body=' . url_escape( encode( "UTF-8", $tresc ) );
     return {
-        temat   => trim($temat),
+        temat   => $temat,
         tresc   => $tresc,
         do      => $self->adres,
-        szablon => $plik->basename,
-        wlasny  => $plik->basename ne '_domyslny.txt',
         # Długie adresy mailto nie otwierają się w części programów pocztowych
         mailto        => length($z_trescia) <= 1800 ? $z_trescia : $mailto,
         pelny_mailto  => length($z_trescia) <= 1800,

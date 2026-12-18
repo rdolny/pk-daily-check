@@ -6,6 +6,7 @@ Dzień dobry,
 % for my $l (@$pola) {
 <%= $l %>
 % }
+---
 
 Proszę o uzupełnienie albo usunięcie pola.
 

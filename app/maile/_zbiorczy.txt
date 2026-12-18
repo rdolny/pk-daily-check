@@ -1,0 +1,36 @@
+% my $n = @$rekordy;
+% my $temat = @$tematy == 1 ? $tematy->[0] : $n == 1 ? 'Prośba o korektę rekordu' : 'Prośba o korektę rekordów';
+% $temat = $n == 1 ? "$temat – $rekordy->[0]{bnid}" : "$temat (rekordy: $n)";
+% my $lista = sub { my @x = @_; @x > 1 ? join(', ', @x[0 .. $#x - 1]) . " i $x[-1]" : $x[0] };
+Temat: <%= $temat %>
+
+Dzień dobry,
+
+% if ($n == 1) {
+<%= $rekordy->[0]{w_rekordzie} %> wykryto błędy (<%= $ile_bledow %>), opisane niżej.
+% } else {
+w rekordach poniżej (<%= $n %>) wykryto błędy (<%= $ile_bledow %>).
+% }
+% for my $r (@$rekordy) {
+%   if ($n > 1) {
+
+<%= $r->{nr} %>. Rekord <%= $r->{aut} ? "wzorcowy „$r->{haslo}” ($r->{bnid})" : "bibliograficzny $r->{bnid} ($r->{haslo})" %>
+%   }
+%   for my $b (@{ $r->{bledy} }) {
+
+<%= $b %>
+%   }
+% }
+% for my $o (@$objasnienia) {
+
+%   if (!$wspolne) {
+%     if ($n > 1) {
+Dotyczy <%= @{ $o->{rekordy} } > 1 ? 'rekordów' : 'rekordu' %> <%= $lista->(@{ $o->{rekordy} }) %> (<%= join ', ', @{ $o->{bledy} } %>):
+%     } else {
+Dotyczy <%= @{ $o->{pola} } > 1 ? 'pól' : 'pola' %> <%= $lista->(@{ $o->{pola} }) %> (<%= join ', ', @{ $o->{bledy} } %>):
+%     }
+%   }
+<%= $o->{tekst} %>
+% }
+
+<%= $podpis %>

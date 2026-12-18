@@ -25,6 +25,7 @@ Dzień dobry,
 %   }
 % }
 
+---
 Wygląda to na kod podpola wpisany jako zwykły tekst, bez separatora podpola, przez co kolejne podpola zostały zapisane jako część jednego.
 
 Proszę o korektę.

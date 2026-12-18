@@ -22,6 +22,8 @@ my %typy = map { $_ => 1 } $lista =~ /'([^']+)'/g;
 ok scalar( keys %typy ) >= 15, 'odczytano typy błędów ze skryptu';
 for my $info ( sort keys %typy ) {
     ok -f path( $m->katalog, $m->plik($info) . '.txt' ), "szablon dla: $info";
+    unlike $m->przygotuj( { bnid => 'b1', haslo => 'T', tag => '245', code => 'a', info => $info, enter => '261201' }, "245 10 \$a T", 'X' )->{tresc} // '',
+      qr/^---/m, "bez separatora w mailu pojedynczym: $info";
 }
 
 my $rekord = join "\n",

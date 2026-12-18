@@ -1,0 +1,69 @@
+% layout 'default';
+% title 'DBN – mail zbiorczy';
+% my %rekordy = map { $_->{bnid} => 1 } @$wpisy;
+
+<p><a href="<%= $wroc %>">« Wróć do listy</a></p>
+<h2>Mail zbiorczy<%= defined $bnid ? " – wszystkie błędy rekordu $bnid" : '' %></h2>
+
+% if ($pominiete) {
+  <p class="blad">Pominięto zaznaczone wpisy (<%= $pominiete %>): wybrane przez inną osobę, pomijane albo już zamknięte.</p>
+% }
+% if ($za_duzo) {
+  <p class="blad">Mail obejmuje pierwsze <%= $max %> wpisów; pozostałe (<%= $za_duzo %>) wyślij w kolejnym.</p>
+% }
+
+% if (!@$wpisy) {
+  <p>Brak otwartych wpisów do zgłoszenia.</p>
+% } else {
+  <p><%= scalar @$wpisy %> wpisów w <%= scalar keys %rekordy %> rekordach.</p>
+  % if (my @b = @{ $mail->{bledy} // [] }) {
+    <div class="blad">
+      <p>Tych wpisów nie ma w mailu, bo ich szablon ma błąd:</p>
+      <ul>
+        % for my $b (@b) {
+          <li><%= $b %></li>
+        % }
+      </ul>
+    </div>
+  % }
+  % if ($mail->{blad}) {
+    <p class="blad"><%= $mail->{blad} %></p>
+  % } else {
+    <section class="mail">
+      <p>
+        Do: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $mail->{do} %></span> ·
+        <a href="<%= $mail->{mailto} %>">Otwórz w programie pocztowym</a><%= $mail->{pelny_mailto} ? '' : ' (tylko temat – treść jest za długa, skopiuj ją niżej)' %>
+      </p>
+      <p>Temat: <span class="kopiuj" title="Kliknij, aby skopiować"><%= $mail->{temat} %></span></p>
+      <pre class="kopiuj mail-tresc" title="Kliknij, aby skopiować"><%= $mail->{tresc} %></pre>
+      <p class="podpowiedz">Szablon: maile/<%= $mail->{szablon} %> oraz szablony poszczególnych błędów (bez powitania i podpisu).</p>
+    </section>
+
+    <form method="post" action="<%= url_for('akcja') %>">
+      %= csrf_field
+      <input type="hidden" name="wroc" value="<%= $wroc %>">
+      % for my $w (@$wpisy) {
+        <input type="hidden" name="id" value="<%= $w->{id} %>">
+      % }
+      <button type="submit" name="akcja" value="zglos">Oznacz jako zgłoszone (<%= scalar @$wpisy %>)</button>
+      <span class="podpowiedz">Kliknij po wysłaniu maila: wpisy zostaną wybrane i dostaną dzisiejszą datę zgłoszenia.</span>
+    </form>
+  % }
+
+  <details>
+    <summary>Wpisy w mailu</summary>
+    <table class="tabela">
+      <thead><tr><th>Rekord</th><th>Hasło</th><th>Pole</th><th>Błąd</th><th>Stan</th></tr></thead>
+      <tbody>
+      % for my $w (@$wpisy) {
+        <tr>
+          <td><%= $w->{bnid} %></td><td><%= $w->{haslo} %></td>
+          <td><%= $w->{tag} %><%= length($w->{code} // '') ? "\$$w->{code}" : '' %></td>
+          <td><%= $w->{info} %></td>
+          <td><%= $w->{reqdate} ? "zgłoszony $w->{reqdate}" : $w->{lockbor} ? 'wybrany' : 'triage' %></td>
+        </tr>
+      % }
+      </tbody>
+    </table>
+  </details>
+% }

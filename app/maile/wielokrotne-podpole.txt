@@ -8,6 +8,7 @@ Dzień dobry,
 % }
 choć według formatu MARC 21 powinno być niepowtarzalne.
 
+---
 Proszę o korektę.
 
 <%= $podpis %>

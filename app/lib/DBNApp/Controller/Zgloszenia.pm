@@ -63,6 +63,8 @@ sub lista ($c) {
         $w->{txt}  = $c->marc_tekst( $w->{xml} );
         $w->{mail} = $c->maile->przygotuj( $w, $w->{txt}, $c->session('nazwa') );
     }
+    my %bnid = map { $_->{bnid} => 1 } @$wiersze;
+    my $bledy_rekordow = $model->bledy_rekordow( $c->operator, sort keys %bnid );
 
     $c->render(
         template => 'zgloszenia/lista',
@@ -73,6 +75,7 @@ sub lista ($c) {
         kolumny  => \@DBNApp::Model::Zgloszenia::KOLUMNY,
         limity   => \@LIMITY,
         wiersze  => $wiersze,
+        bledy_rekordow => $bledy_rekordow,
         ile      => $ile,
         limit    => $limit,
         offset   => $offset,
@@ -83,6 +86,7 @@ my %KOMUNIKAT = (
     wybierz   => 'Wybrano',
     zwroc     => 'Zwrócono do triage',
     zgloszone => 'Oznaczono jako zgłoszone',
+    zglos     => 'Oznaczono jako zgłoszone',
     pomijaj   => 'Oznaczono jako pomijane',
     zrobione  => 'Oznaczono jako zrobione',
     wyczysc   => 'Wyczyszczono stan',
@@ -176,9 +180,53 @@ sub zamknij ($c) {
     } );
 }
 
-sub akcja ($c) {
+sub _wroc ($c) {
     my $wroc = $c->param('wroc') // '';
-    $wroc = $c->url_for( 'lista', stan => 'triage' ) unless $wroc =~ m{^/zgloszenia/[a-z]+(\?.*)?$};
+    return $wroc =~ m{^/zgloszenia/[a-z]+(\?.*)?$} ? $wroc : $c->url_for( 'lista', stan => 'triage' )->to_string;
+}
+
+my $MAX_W_MAILU = 200;
+
+# Mail zbiorczy: zaznaczone wpisy (id, z formularza listy) albo wszystkie
+# otwarte błędy rekordu (bnid). Pomija wpisy innych osób, pomijane i zamknięte.
+sub mail ($c) {
+    my $wroc = $c->_wroc;
+    my $bnid = $c->param('bnid');
+    my @ids  = grep {/^\d+$/} @{ $c->every_param('id') };
+    my $wpisy;
+    if ( defined $bnid && $bnid =~ /^[ab]\d+$/ ) {
+        $wpisy = $c->zgloszenia->do_maila( $c->operator, bnid => $bnid );
+    }
+    elsif (@ids) {
+        $wpisy = $c->zgloszenia->do_maila( $c->operator, ids => \@ids );
+    }
+    else {
+        $c->flash( blad => 'Nie zaznaczono żadnego wpisu.' );
+        return $c->redirect_to($wroc);
+    }
+    my $pominiete = @ids ? @ids - @$wpisy : 0;
+    my $za_duzo   = @$wpisy > $MAX_W_MAILU ? @$wpisy - $MAX_W_MAILU : 0;
+    splice @$wpisy, $MAX_W_MAILU if $za_duzo;
+
+    my $mail = @$wpisy
+      ? $c->maile->zbiorczy( [ map { [ $_, $c->marc_tekst( $_->{xml} ) ] } @$wpisy ], $c->session('nazwa') )
+      : undef;
+    $c->render(
+        template  => 'zgloszenia/mail',
+        stany     => $c->zgloszenia->stany,
+        liczniki  => $c->zgloszenia->liczniki( $c->operator ),
+        wpisy     => $wpisy,
+        mail      => $mail,
+        wroc      => $wroc,
+        bnid      => $bnid,
+        pominiete => $pominiete,
+        za_duzo   => $za_duzo,
+        max       => $MAX_W_MAILU,
+    );
+}
+
+sub akcja ($c) {
+    my $wroc = $c->_wroc;
 
     if ( $c->validation->csrf_protect->has_error('csrf_token') ) {
         $c->flash( blad => 'Formularz wygasł, spróbuj ponownie.' );

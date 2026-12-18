@@ -9,6 +9,7 @@ Dzień dobry,
 % if (@$znaki) {
 <%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
 % }
+---
 Takie znaki nie są widoczne na ekranie, ale utrudniają wyszukiwanie: słowo z takim znakiem nie zostanie odnalezione.
 
 Proszę o usunięcie znaku.

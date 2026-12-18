@@ -91,6 +91,45 @@ sub wpis ( $self, $id ) {
     return $self->dbh->selectrow_hashref( 'SELECT * FROM dbn WHERE id = ?', undef, $id );
 }
 
+# Otwarte wpisy do maila zbiorczego: wolne albo własne, nie pomijane i nie
+# zamknięte; wg identyfikatorów albo wszystkie z rekordu (bnid). Kolejność:
+# rekordy wg pierwszego wystąpienia na liście id (albo hasła), w rekordzie wg pola.
+sub do_maila ( $self, $operator, %q ) {
+    my ( $war, @b );
+    if ( defined $q{bnid} ) {
+        ( $war, @b ) = ( 'bnid = ?', $q{bnid} );
+    }
+    else {
+        my @ids = grep {/^\d+$/} @{ $q{ids} // [] } or return [];
+        ( $war, @b ) = ( 'id IN (' . join( ',', ('?') x @ids ) . ')', @ids );
+    }
+    my $w = $self->dbh->selectall_arrayref( "
+        SELECT * FROM dbn
+        WHERE $war AND donedate IS NULL AND skipdate IS NULL AND (lockbor IS NULL OR lockbor = ?)
+        ORDER BY haslo, bnid, tag, code, info, id
+    ", { Slice => {} }, @b, $operator );
+    if ( $q{ids} ) {
+        my %poz;
+        my $i = 0;
+        my %id_poz = map { $_ => $i++ } @{ $q{ids} };
+        for (@$w) { $poz{ $_->{bnid} } = $id_poz{ $_->{id} } if !defined $poz{ $_->{bnid} } || $id_poz{ $_->{id} } < $poz{ $_->{bnid} } }
+        $w = [ sort { $poz{ $a->{bnid} } <=> $poz{ $b->{bnid} } } @$w ];    # sort stabilny: pola zostają w kolejności
+    }
+    return $w;
+}
+
+# Liczba otwartych wpisów (wolnych albo własnych) w rekordach: { bnid => liczba }
+sub bledy_rekordow ( $self, $operator, @bnid ) {
+    @bnid or return {};
+    my $w = $self->dbh->selectall_arrayref( '
+        SELECT bnid, COUNT(*) FROM dbn
+        WHERE donedate IS NULL AND skipdate IS NULL AND (lockbor IS NULL OR lockbor = ?)
+          AND bnid IN (' . join( ',', ('?') x @bnid ) . ')
+        GROUP BY bnid
+    ', undef, $operator, @bnid );
+    return { map { @$_ } @$w };
+}
+
 # Zmiana stanu. Operator może zmieniać tylko wpisy wolne albo swoje.
 my %AKCJA = (
     wybierz   => 'lockbor = ? WHERE lockbor IS NULL AND donedate IS NULL',
@@ -109,6 +148,23 @@ sub akcje ($self) { [ sort keys %AKCJA ] }
 # Zwraca liczbę zmienionych wpisów
 sub ustaw ( $self, $akcja, $operator, $dzis, @ids ) {
     @ids = grep {/^\d+$/} @ids or return 0;
+    # Zgłoszenie mailem zbiorczym: wolne wpisy zostają wybrane, a wszystkie
+    # (swoje) dostają datę zgłoszenia
+    if ( $akcja eq 'zglos' ) {
+        my $in  = 'id IN (' . join( ',', ('?') x @ids ) . ')';
+        my $dbh = $self->dbh;
+        $dbh->begin_work;
+        my $ok = eval {
+            $dbh->do( "UPDATE dbn SET lockbor = ? WHERE lockbor IS NULL AND donedate IS NULL AND skipdate IS NULL AND $in",
+                undef, $operator, @ids );
+            my $n = $dbh->do( "UPDATE dbn SET reqdate = ? WHERE lockbor = ? AND donedate IS NULL AND skipdate IS NULL AND reqdate IS NULL AND $in",
+                undef, $dzis, $operator, @ids );
+            $dbh->commit;
+            $n;
+        };
+        unless ( defined $ok ) { my $e = $@; $dbh->rollback; die $e }
+        return $ok eq '0E0' ? 0 : $ok;
+    }
     my $sql;
     my @bind;
     if ( $akcja eq 'usun' ) {

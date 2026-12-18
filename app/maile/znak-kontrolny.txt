@@ -9,6 +9,7 @@ Dzień dobry,
 % if (@$znaki) {
 <%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
 % }
+---
 Takie znaki trafiają do rekordu zwykle przy wklejaniu tekstu i mogą zakłócać wyszukiwanie i wymianę danych.
 
 Proszę o usunięcie znaku.

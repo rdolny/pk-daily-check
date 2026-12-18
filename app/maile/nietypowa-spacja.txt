@@ -9,6 +9,7 @@ Dzień dobry,
 % if (@$znaki) {
 <%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
 % }
+---
 Taki odstęp wygląda jak spacja, ale utrudnia wyszukiwanie.
 
 Proszę o zastąpienie go zwykłą spacją.

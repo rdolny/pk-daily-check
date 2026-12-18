@@ -73,6 +73,7 @@ sub startup ($self) {
     } );
     $zalogowany->get('/')->to( cb => sub ($c) { $c->redirect_to( 'lista', stan => 'triage' ) } );
     $zalogowany->get('/statystyka')->to('statystyka#pokaz')->name('statystyka');
+    $zalogowany->any( [qw( GET POST )] => '/zgloszenia/mail' )->to('zgloszenia#mail')->name('mail_zbiorczy');
     $zalogowany->get('/zgloszenia/:stan')->to('zgloszenia#lista')->name('lista');
     $zalogowany->post('/zgloszenia/akcja')->to('zgloszenia#akcja')->name('akcja');
     $zalogowany->get('/zgloszenia/weryfikuj/<id:num>')->to('zgloszenia#weryfikuj')->name('weryfikuj');

@@ -144,7 +144,7 @@ Zrzut jest przetwarzany kilka–kilkanaście godzin po wykonaniu, więc błąd m
 
 Każdy typ błędu ma plik z szablonem maila do BN: nazwa błędu małymi literami, bez polskich znaków, z `-` zamiast spacji i znaków specjalnych, np. `cyfry w 100$a` → `cyfry-w-100-a.txt`. Gdy pliku brak, używany jest `_domyslny.txt`. Test `app/t/maile.t` sprawdza, czy każdy typ z `%INFO_BAZY` ma swój szablon, więc nowy błąd w skrypcie wymaga też nowego szablonu.
 
-Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Szablon to Mojo::Template: `<%= … %>` wstawia wartość, wiersz zaczynający się od `%` jest kodem Perla. Dostępne zmienne:
+Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Wiersz `---` oddziela część o konkretnym rekordzie (pole, znaki) od objaśnienia i prośby; w mailu pojedynczym jest usuwany, a w zbiorczym pozwala nie powtarzać objaśnień. Szablon to Mojo::Template: `<%= … %>` wstawia wartość, wiersz zaczynający się od `%` jest kodem Perla. Dostępne zmienne:
 
 | Zmienna | Zawartość |
 |---|---|
@@ -157,5 +157,17 @@ Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Szablon to Mojo::Tem
 | `$rekord` | cały rekord jako tekst |
 | `$znaki` | niewłaściwe znaki z `$pola`, np. `U+00A0 (twarda spacja)` |
 | `$podpis` | imię i nazwisko zalogowanej osoby |
+| `$zbiorczy` | 1, gdy treść trafia do maila zbiorczego (wtedy `$w_rekordzie` to „w tym rekordzie”) |
 
 Zmiany w szablonach działają od razu, bez restartu aplikacji. W aplikacji mail jest pod każdym wpisem (pole „mail” w filtrach rozwija wszystkie). Link „Otwórz w programie pocztowym” zawiera treść, jeśli adres nie przekracza 1800 znaków; dłuższą treść trzeba skopiować.
+
+#### Mail zbiorczy
+
+Kilka wpisów w jednym mailu, na b.systemowy@bn.org.pl:
+
+- **wszystkie błędy rekordu:** link „mail ze wszystkimi błędami rekordu (N)” przy wpisie, gdy rekord ma więcej niż jeden otwarty wpis;
+- **zaznaczone wpisy:** przycisk „Mail zbiorczy z zaznaczonych” w zakładkach Triage, Wybrane i Zgłoszone.
+
+Do maila trafiają tylko otwarte wpisy wolne albo własne (bez pomijanych, zamkniętych i wybranych przez inne osoby), najwyżej 200. Treść każdego błędu pochodzi z jego szablonu, bez powitania („Dzień dobry,”) i ostatniego wiersza z podpisem; objaśnienie (część po `---`) powtarzające się dosłownie przy kilku błędach trafia raz na koniec, z dopiskiem „Dotyczy rekordów 1 i 2 (typ błędu)”, pomijanym, gdy objaśnienie dotyczy wszystkich błędów w mailu. Ramkę maila (temat, wstęp, numeracja rekordów, objaśnienia, podpis) określa `maile/_zbiorczy.txt` ze zmiennymi `$rekordy` (`nr`, `w_rekordzie`, `aut`, `bnid`, `mms`, `haslo`, `tworca`, `bledy` – lista treści), `$ile_bledow`, `$tematy` (różne tematy maili pojedynczych), `$objasnienia` (`tekst`, `rekordy`, `pola`, `bledy`), `$wspolne` i `$podpis`.
+
+Pod mailem przycisk „Oznacz jako zgłoszone”: wolne wpisy zostają wybrane, a wszystkie (własne, otwarte) dostają dzisiejszą datę zgłoszenia.
