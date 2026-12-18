@@ -1,0 +1,109 @@
+use v5.36;
+use utf8;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use Test::More;
+use Test::Mojo;
+use File::Temp qw( tempdir );
+use DBI;
+use Crypt::Eksblowfish::Bcrypt qw( bcrypt en_base64 );
+
+my $dir  = tempdir( CLEANUP => 1 );
+my %db   = map { $_ => { dsn => "dbi:SQLite:dbname=$dir/$_.db" } } qw( dbn koha );
+my $dbn  = DBI->connect( $db{dbn}{dsn},  '', '', { RaiseError => 1, sqlite_unicode => 1 } );
+my $koha = DBI->connect( $db{koha}{dsn}, '', '', { RaiseError => 1, sqlite_unicode => 1 } );
+
+$koha->do('CREATE TABLE borrowers (borrowernumber INT, userid TEXT, password TEXT, firstname TEXT, surname TEXT)');
+my $hash = bcrypt( 'tajne', '$2a$08$' . en_base64( join '', map { chr int rand 256 } 1 .. 16 ) );
+$koha->do( 'INSERT INTO borrowers VALUES (?,?,?,?,?)', undef, 7,  'jan',  $hash, 'Jan', 'Kowalski' );
+$koha->do( 'INSERT INTO borrowers VALUES (?,?,?,?,?)', undef, 8,  'anna', $hash, 'Anna', 'Nowak' );
+
+$dbn->do( '
+    CREATE TABLE dbn (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, bnid TEXT, mms TEXT, haslo TEXT, tworca TEXT,
+        enter TEXT, tag TEXT, code TEXT, info TEXT, xml TEXT, insdate TEXT,
+        reqdate TEXT, donedate TEXT, skipdate TEXT, lockbor INT
+    )' );
+my $xml = <<'XML';
+<record xmlns="http://www.loc.gov/MARC21/slim">
+  <leader>00000nz  a2200000n  4500</leader>
+  <controlfield tag="001">a0000001234567</controlfield>
+  <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Kowalski, Jan</subfield><subfield code="d">1900-1980</subfield></datafield>
+  <datafield tag="100" ind1="1" ind2=" "><subfield code="a">Kowalski, Jan</subfield></datafield>
+</record>
+XML
+my $ins = $dbn->prepare('INSERT INTO dbn (bnid,mms,haslo,tworca,enter,tag,code,info,xml,insdate) VALUES (?,?,?,?,?,?,?,?,?,?)');
+$ins->execute( 'a0000001234567', '9810000000005606', 'Kowalski, Jan', 'WA N', '261201', '100', '', 'wielokrotne niepowtarzalne', $xml, '2026-12-17' );
+$ins->execute( 'b0000009876543', '9910000000005606', 'Żółć',           'KR U', '261202', '245', 'a', "nietypowa spacja", undef, '2026-12-17' );
+$ins->execute( 'b0000005555555', '9920000000005606', 'Abc',            'KR U', '261203', '650', 'a', "dolar w podpolu",  undef, '2026-12-18' );
+
+my $t = Test::Mojo->new( DBNApp => { secrets => ['test'], db => \%db } );
+
+# Bez logowania: przekierowanie do formularza
+$t->get_ok('/')->status_is(302)->header_like( Location => qr{/login$} );
+$t->get_ok('/zgloszenia/triage')->status_is(302);
+
+# Logowanie wymaga tokenu CSRF
+$t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne' } )->status_is(403);
+$t->get_ok('/login')->status_is(200)->element_exists('input[name=csrf_token]');
+my $csrf = $t->tx->res->dom->at('input[name=csrf_token]')->val;
+$t->post_ok( '/login' => form => { login => 'jan', haslo => 'złe', csrf_token => $csrf } )->status_is(401)
+  ->content_like(qr/Nieprawidłowy/);
+$t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne', csrf_token => $csrf } )->status_is(302);
+
+# Lista
+$t->get_ok('/zgloszenia/triage')->status_is(200)->content_like(qr/Jan Kowalski/)->text_like( '.licznik' => qr/3/ )
+  ->element_count_is( 'article.wpis', 3 )->content_like(qr/\$a Kowalski, Jan \$d 1900-1980/);
+$t->get_ok('/zgloszenia/nieznany')->status_is(404);
+
+# Filtry
+$t->get_ok('/zgloszenia/triage?typ=b')->element_count_is( 'article.wpis', 2 );
+$t->get_ok('/zgloszenia/triage?info=dolar+w+podpolu')->element_count_is( 'article.wpis', 1 );
+$t->get_ok('/zgloszenia/triage?bez=dolar+w+podpolu&bez=nietypowa+spacja')->element_count_is( 'article.wpis', 1 );
+$t->get_ok('/zgloszenia/triage?f_haslo=%25ó%25')->element_count_is( 'article.wpis', 1 )->content_like(qr/Żółć/);
+$t->get_ok("/zgloszenia/triage?f_haslo=x'%20OR%201=1%20--")->status_is(200)->element_count_is( 'article.wpis', 0 );
+$t->get_ok('/zgloszenia/triage?sort=haslo;DROP%20TABLE%20dbn&limit=1&offset=1')->status_is(200)
+  ->element_count_is( 'article.wpis', 1 )->content_like(qr/Kowalski/);
+
+# Akcje
+$t->get_ok('/zgloszenia/triage');
+$csrf = $t->tx->res->dom->at('#akcje input[name=csrf_token]')->val;
+$t->post_ok( '/zgloszenia/akcja' => form => { akcja => 'wybierz', id => [ 1, 2 ] } )->status_is(302);
+is $dbn->selectrow_array('SELECT COUNT(*) FROM dbn WHERE lockbor IS NOT NULL'), 0, 'bez CSRF nic się nie zmienia';
+
+$t->post_ok( '/zgloszenia/akcja' => form =>
+      { akcja => 'wybierz', id => [ 1, 2 ], csrf_token => $csrf, wroc => '/zgloszenia/triage?typ=b' } )
+  ->status_is(302)->header_is( Location => '/zgloszenia/triage?typ=b' );
+is $dbn->selectrow_array('SELECT COUNT(*) FROM dbn WHERE lockbor = 7'), 2, 'wybrane dwa wpisy';
+$t->get_ok('/zgloszenia/wybrane')->element_count_is( 'article.wpis', 2 )->content_like(qr/Wybrano: 2 z 2/);
+
+$t->post_ok( '/zgloszenia/akcja' => form => { wiersz => '1:zgloszone', csrf_token => $csrf, wroc => 'https://zly.example/' } )
+  ->status_is(302)->header_is( Location => '/zgloszenia/triage' );
+ok $dbn->selectrow_array('SELECT reqdate FROM dbn WHERE id = 1'), 'zgłoszone ma datę';
+$t->get_ok('/zgloszenia/zgloszone')->element_count_is( 'article.wpis', 1 );
+
+$t->post_ok( '/zgloszenia/akcja' => form => { wiersz => '1:zrobione', csrf_token => $csrf } );
+$t->get_ok('/zgloszenia/zrobione')->element_count_is( 'article.wpis', 1 );
+
+$t->post_ok( '/zgloszenia/akcja' => form => { wiersz => '2:zwroc', csrf_token => $csrf } );
+is $dbn->selectrow_array('SELECT lockbor FROM dbn WHERE id = 2'), undef, 'zwrócony do triage';
+
+# Drugi użytkownik nie zmienia cudzych wpisów
+my $t2 = Test::Mojo->new( DBNApp => { secrets => ['test'], db => \%db } );
+$t2->get_ok('/login');
+my $csrf2 = $t2->tx->res->dom->at('input[name=csrf_token]')->val;
+$t2->post_ok( '/login' => form => { login => 'anna', haslo => 'tajne', csrf_token => $csrf2 } );
+$t2->get_ok('/zgloszenia/triage');
+$csrf2 = $t2->tx->res->dom->at('#akcje input[name=csrf_token]')->val;
+$t2->post_ok( '/zgloszenia/akcja' => form => { wiersz => '1:wyczysc', csrf_token => $csrf2 } );
+ok $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 1'), 'cudzy wpis bez zmian';
+$t2->post_ok( '/zgloszenia/akcja' => form => { wiersz => '1:usun', csrf_token => $csrf2 } );
+is $dbn->selectrow_array('SELECT COUNT(*) FROM dbn WHERE id = 1'), 1, 'cudzego wpisu nie można usunąć';
+$t2->post_ok( '/zgloszenia/akcja' => form => { wiersz => '3:usun', csrf_token => $csrf2 } );
+is $dbn->selectrow_array('SELECT COUNT(*) FROM dbn WHERE id = 3'), 0, 'wolny wpis usunięty';
+
+# Wylogowanie
+$t->post_ok('/logout')->status_is(302);
+$t->get_ok('/zgloszenia/triage')->status_is(302);
+
+done_testing;

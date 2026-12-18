@@ -98,3 +98,18 @@ Porównywana jest lista z ostatniego wcześniejszego pełnego przebiegu (zwykle 
 ## Na przełomie roku
 
 Domyślna wartość `--od-roku` (2026) jest wpisana w `%opcje` na początku skryptu; jeśli ma odpowiadać bieżącemu rokowi, trzeba ją zmienić albo podawać opcję przy uruchomieniu.
+
+## Aplikacja do obsługi zgłoszeń (`app/`)
+
+Nowa wersja aplikacji do przeglądania błędów z tabeli `dbn` (następca `/home/rd/tt/dbn`), w Mojolicious. W budowie; działa na obecnym schemacie tabeli.
+
+```sh
+cd app
+cp dbn_app.conf.example dbn_app.conf   # uzupełnić secrets
+morbo script/dbn-app                     # serwer deweloperski, http://127.0.0.1:3000
+prove -l t/                              # testy (SQLite, bez prawdziwej bazy)
+```
+
+Logowanie kontem czytelnika Koha (tabela `borrowers`). Dane dostępu do baz `dbn` i `koha` są w `/home/rd/tt/tt.cfg`.
+
+Stan wpisu wynika z kolumn: `lockbor` (kto wybrał), `reqdate` (zgłoszone), `skipdate` (pomijane), `donedate` (zrobione). Triage to wpisy niewybrane i niezamknięte; wpisy zamknięte przez skrypt (`donedate` bez `lockbor`) do niego nie trafiają. Każdy operator zmienia tylko wpisy wolne albo własne.

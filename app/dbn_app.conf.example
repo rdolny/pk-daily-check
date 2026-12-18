@@ -1,0 +1,23 @@
+# Skopiuj jako dbn_app.conf (nie trafia do gita) i uzupełnij.
+{
+    # Losowy ciąg do podpisywania ciasteczek sesji, np.:
+    #   perl -MMojo::Util=b64_encode -e 'print b64_encode(join "", map { chr rand 256 } 1..32)'
+    secrets => ['ZMIEŃ-MNIE'],
+
+    # Dane dostępu do baz dbn i koha (ten sam plik co dla pk-daily-check.pl)
+    tt_cfg => '/home/rd/tt/tt.cfg',
+
+    # Albo jawnie:
+    # db => {
+    #     dbn  => { dsn => 'dbi:mysql:dbn',  user => '...', pass => '...' },
+    #     koha => { dsn => 'dbi:mysql:koha', user => '...', pass => '...' },
+    # },
+
+    # Ciasteczko tylko przez HTTPS (za Apache z SSL)
+    secure_cookie => 1,
+
+    hypnotoad => {
+        listen => ['http://127.0.0.1:8090'],
+        proxy  => 1,
+    },
+}

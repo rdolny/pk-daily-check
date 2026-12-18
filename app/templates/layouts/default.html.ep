@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%= title() // 'DBN' %></title>
+  %= stylesheet url_for('/dbn.css')
+</head>
+<body>
+% if (session 'bor') {
+<header class="naglowek">
+  <nav class="zakladki">
+    % for my $s (@{ stash('stany') // [] }) {
+      <a href="<%= url_for('lista', stan => $s->{id}) %>"
+         class="<%= ($s->{id} eq (stash('stan') // '')) ? 'wybrana' : '' %>">
+        <%= $s->{nazwa} %> <span class="licznik"><%= stash('liczniki')->{$s->{id}} // '' %></span>
+      </a>
+    % }
+  </nav>
+  <form method="post" action="<%= url_for('logout') %>" class="uzytkownik">
+    <%= session 'nazwa' %>
+    <button type="submit">Wyloguj</button>
+  </form>
+</header>
+% }
+% if (my $k = flash 'komunikat') {
+  <p class="komunikat"><%= $k %></p>
+% }
+% if (my $b = flash 'blad') {
+  <p class="blad"><%= $b %></p>
+% }
+<main>
+<%= content %>
+</main>
+%= javascript url_for('/dbn.js')
+</body>
+</html>

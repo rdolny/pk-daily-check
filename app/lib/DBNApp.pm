@@ -1,0 +1,72 @@
+package DBNApp;
+use Mojo::Base 'Mojolicious', -signatures;
+use DBI;
+use POSIX qw( strftime );
+use DBNApp::Model::Zgloszenia;
+use DBNApp::Model::Koha;
+use DBNApp::MARC;
+
+sub startup ($self) {
+    my $config = $self->plugin(
+        Config => { file => $ENV{DBN_APP_CONFIG} // $self->home->child('dbn_app.conf') } );
+
+    $self->secrets( $config->{secrets} // die "Brak secrets w konfiguracji\n" );
+    $self->sessions->cookie_name('dbnapp');
+    $self->sessions->default_expiration( 7 * 24 * 3600 );
+    $self->sessions->secure(1) if $config->{secure_cookie};
+
+    my $db = $config->{db} // _bazy_z_cfg( $config->{tt_cfg} // '/home/rd/tt/tt.cfg' );
+
+    # Połączenie tworzone w każdym procesie osobno (prefork)
+    for my $nazwa (qw( dbn koha )) {
+        my $c = $db->{$nazwa} or die "Brak bazy $nazwa w konfiguracji\n";
+        $self->helper( "db_$nazwa" => sub ($ctl) {
+            DBI->connect_cached( $c->{dsn}, $c->{user}, $c->{pass}, _atrybuty( $c->{dsn} ) );
+        } );
+    }
+    $self->helper( zgloszenia => sub ($c) { DBNApp::Model::Zgloszenia->new( dbh => $c->db_dbn ) } );
+    $self->helper( koha       => sub ($c) { DBNApp::Model::Koha->new( dbh => $c->db_koha ) } );
+    $self->helper( dzis       => sub ($c) { strftime( '%Y-%m-%d', localtime ) } );
+    $self->helper( marc_tekst => sub ( $c, $xml ) { DBNApp::MARC::xml_na_tekst($xml) } );
+    $self->helper( operator   => sub ($c) { $c->session('bor') } );
+
+    my $r = $self->routes;
+    $r->get('/login')->to('auth#formularz')->name('login');
+    $r->post('/login')->to('auth#zaloguj');
+    $r->post('/logout')->to('auth#wyloguj')->name('logout');
+
+    my $zalogowany = $r->under( '/' => sub ($c) {
+        return 1 if $c->session('bor');
+        $c->redirect_to('login');
+        return undef;
+    } );
+    $zalogowany->get('/')->to( cb => sub ($c) { $c->redirect_to( 'lista', stan => 'triage' ) } );
+    $zalogowany->get('/zgloszenia/:stan')->to('zgloszenia#lista')->name('lista');
+    $zalogowany->post('/zgloszenia/akcja')->to('zgloszenia#akcja')->name('akcja');
+}
+
+sub _atrybuty ($dsn) {
+    my %a = ( RaiseError => 1, PrintError => 0, AutoCommit => 1 );
+    $a{mysql_enable_utf8mb4} = 1 if $dsn =~ /^dbi:mysql:/i;
+    $a{sqlite_unicode}       = 1 if $dsn =~ /^dbi:SQLite:/i;
+    return \%a;
+}
+
+# Plik z trzema kolumnami rozdzielonymi tabulatorami: sekcja, klucz, wartość
+sub _bazy_z_cfg ($plik) {
+    my %cfg;
+    open my $f, '<:encoding(UTF-8)', $plik or die "$plik: $!\n";
+    while ( my $l = <$f> ) {
+        chomp $l;
+        my ( $s, $k, $v ) = split /\t/, $l;
+        $cfg{$s}{$k} = $v if defined $v;
+    }
+    return {
+        map {
+            my $c = $cfg{$_} or die "Brak sekcji $_ w $plik\n";
+            ( $_ => { dsn => "dbi:mysql:$c->{name}", user => $c->{user}, pass => $c->{pass} } )
+        } qw( dbn koha )
+    };
+}
+
+1;

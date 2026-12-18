@@ -1,0 +1,98 @@
+package DBNApp::Controller::Zgloszenia;
+use Mojo::Base 'Mojolicious::Controller', -signatures;
+use DBNApp::Model::Zgloszenia;
+
+my @LIMITY = ( 1, 5, 10, 20, 50, 100 );
+
+# Przyciski dostępne w danej zakładce: [ akcja, etykieta ]
+my %AKCJE_STANU = (
+    triage    => [ [ wybierz => 'Wybierz' ], [ usun => 'Usuń' ] ],
+    wybrane   => [ [ zgloszone => 'Zgłoszone' ], [ pomijaj => 'Pomijaj' ], [ zrobione => 'Zrobione' ], [ zwroc => 'Zwróć' ], [ usun => 'Usuń' ] ],
+    zgloszone => [ [ zrobione => 'Zrobione' ], [ pomijaj => 'Pomijaj' ], [ wyczysc => 'Cofnij do wybranych' ], [ zwroc => 'Zwróć' ] ],
+    pomijane  => [ [ wyczysc => 'Cofnij do wybranych' ], [ zwroc => 'Zwróć' ] ],
+    zrobione  => [ [ wyczysc => 'Cofnij do wybranych' ] ],
+);
+
+sub lista ($c) {
+    my $stan = $c->stash('stan');
+    return $c->reply->not_found unless $DBNApp::Model::Zgloszenia::STAN{$stan};
+
+    my $limit = $c->param('limit') // 20;
+    $limit = 20 unless grep { $_ eq $limit } @LIMITY;
+    my $offset = $c->param('offset') // 0;
+    $offset = 0 unless $offset =~ /^\d+$/;
+
+    my %filtry = map { $_ => scalar $c->param("f_$_") } @DBNApp::Model::Zgloszenia::KOLUMNY;
+    my $model  = $c->zgloszenia;
+    my ( $wiersze, $ile ) = $model->lista(
+        stan     => $stan,
+        operator => $c->operator,
+        typ      => scalar $c->param('typ'),
+        filtry   => \%filtry,
+        info     => $c->every_param('info'),
+        bez      => $c->every_param('bez'),
+        sort     => scalar $c->param('sort'),
+        kier     => scalar $c->param('kier'),
+        limit    => $limit,
+        offset   => $offset,
+    );
+    $_->{txt} = $c->marc_tekst( $_->{xml} ) for @$wiersze;
+
+    $c->render(
+        template => 'zgloszenia/lista',
+        stany    => $model->stany,
+        akcje    => $AKCJE_STANU{$stan},
+        liczniki => $model->liczniki( $c->operator ),
+        typy     => $model->typy_bledow,
+        kolumny  => \@DBNApp::Model::Zgloszenia::KOLUMNY,
+        limity   => \@LIMITY,
+        wiersze  => $wiersze,
+        ile      => $ile,
+        limit    => $limit,
+        offset   => $offset,
+    );
+}
+
+my %KOMUNIKAT = (
+    wybierz   => 'Wybrano',
+    zwroc     => 'Zwrócono do triage',
+    zgloszone => 'Oznaczono jako zgłoszone',
+    pomijaj   => 'Oznaczono jako pomijane',
+    zrobione  => 'Oznaczono jako zrobione',
+    wyczysc   => 'Wyczyszczono stan',
+    usun      => 'Usunięto',
+);
+
+sub akcja ($c) {
+    my $wroc = $c->param('wroc') // '';
+    $wroc = $c->url_for( 'lista', stan => 'triage' ) unless $wroc =~ m{^/zgloszenia/[a-z]+(\?.*)?$};
+
+    if ( $c->validation->csrf_protect->has_error('csrf_token') ) {
+        $c->flash( blad => 'Formularz wygasł, spróbuj ponownie.' );
+        return $c->redirect_to($wroc);
+    }
+    # Przycisk przy wierszu: wiersz=ID:akcja; przyciski u góry: akcja + zaznaczone id
+    my ( $akcja, @ids );
+    if ( ( $c->param('wiersz') // '' ) =~ /^(\d+):(\w+)$/ ) {
+        ( $akcja, @ids ) = ( $2, $1 );
+    }
+    else {
+        $akcja = $c->param('akcja') // '';
+        @ids   = @{ $c->every_param('id') };
+    }
+    unless ( $KOMUNIKAT{$akcja} ) {
+        $c->flash( blad => 'Nieznana akcja.' );
+        return $c->redirect_to($wroc);
+    }
+    unless (@ids) {
+        $c->flash( blad => 'Nie zaznaczono żadnego wpisu.' );
+        return $c->redirect_to($wroc);
+    }
+    my $n   = $c->zgloszenia->ustaw( $akcja, $c->operator, $c->dzis, @ids );
+    $c->app->log->info( sprintf '%s (bor %s): %s %d/%d [%s]',
+        $c->session('nazwa') // '', $c->operator, $akcja, $n, scalar @ids, join ',', @ids );
+    $c->flash( komunikat => "$KOMUNIKAT{$akcja}: $n z " . scalar(@ids) . '.' );
+    $c->redirect_to($wroc);
+}
+
+1;

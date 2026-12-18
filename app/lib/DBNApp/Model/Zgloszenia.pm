@@ -1,0 +1,123 @@
+package DBNApp::Model::Zgloszenia;
+use Mojo::Base -base, -signatures;
+
+# Dostęp do tabeli dbn. Wszystkie wartości od użytkownika idą przez
+# placeholdery; nazwy kolumn tylko z list poniżej.
+
+has 'dbh';
+
+# Stan wpisu wynika z kolumn lockbor, reqdate, skipdate, donedate.
+# Wpis zamknięty przez skrypt (donedate bez lockbor) nie jest w triage.
+our @STANY = (
+    [ triage    => 'Triage',    'lockbor IS NULL AND donedate IS NULL AND skipdate IS NULL', 0 ],
+    [ wybrane   => 'Wybrane',   'lockbor = ? AND reqdate IS NULL AND donedate IS NULL AND skipdate IS NULL', 1 ],
+    [ zgloszone => 'Zgłoszone', 'lockbor = ? AND reqdate IS NOT NULL AND donedate IS NULL AND skipdate IS NULL', 1 ],
+    [ pomijane  => 'Pomijane',  'lockbor = ? AND skipdate IS NOT NULL', 1 ],
+    [ zrobione  => 'Zrobione',  'lockbor = ? AND donedate IS NOT NULL', 1 ],
+);
+our %STAN = map { $_->[0] => { nazwa => $_->[1], where => $_->[2], operator => $_->[3] } } @STANY;
+
+# Kolumny, po których można filtrować (LIKE) i sortować
+our @KOLUMNY = qw( bnid mms tworca haslo enter tag code info insdate reqdate skipdate donedate );
+our %KOLUMNA = map { $_ => 1 } @KOLUMNY;
+
+sub stany ($self) { [ map { { id => $_->[0], nazwa => $_->[1] } } @STANY ] }
+
+sub _warunki ( $self, $q ) {
+    my $stan = $STAN{ $q->{stan} } or die "Nieznany stan: $q->{stan}\n";
+    my @where = ( $stan->{where} );
+    my @bind  = $stan->{operator} ? ( $q->{operator} ) : ();
+
+    if ( ( $q->{typ} // '' ) =~ /^[ab]$/ ) {
+        push @where, 'bnid LIKE ?';
+        push @bind,  "$q->{typ}%";
+    }
+    for my $kol ( grep { $KOLUMNA{$_} } sort keys %{ $q->{filtry} // {} } ) {
+        my $v = $q->{filtry}{$kol};
+        next unless defined $v && length $v;
+        push @where, "$kol LIKE ?";
+        push @bind,  $v;
+    }
+    for ( [ info => 'IN' ], [ bez => 'NOT IN' ] ) {
+        my ( $klucz, $op ) = @$_;
+        my @v = grep { length } @{ $q->{$klucz} // [] } or next;
+        push @where, "info $op (" . join( ',', ('?') x @v ) . ')';
+        push @bind,  @v;
+    }
+    return ( join( ' AND ', map {"($_)"} @where ), @bind );
+}
+
+# Lista wpisów; zwraca ( [wiersze], liczba wszystkich pasujących )
+sub lista ( $self, %q ) {
+    my ( $where, @bind ) = $self->_warunki( \%q );
+    my $sort = $KOLUMNA{ $q{sort} // '' } ? $q{sort} : 'haslo';
+    my $kier = ( $q{kier} // '' ) eq 'desc' ? 'DESC' : 'ASC';
+    my ( $limit, $offset ) = ( int( $q{limit} // 20 ), int( $q{offset} // 0 ) );
+
+    my ($ile) = $self->dbh->selectrow_array( "SELECT COUNT(*) FROM dbn WHERE $where", undef, @bind );
+    my $wiersze = $self->dbh->selectall_arrayref( "
+        SELECT  *
+        FROM    dbn
+        WHERE   $where
+        ORDER BY $sort $kier, id
+        LIMIT   $limit OFFSET $offset
+    ", { Slice => {} }, @bind );
+    return ( $wiersze, $ile );
+}
+
+# Liczba wpisów w każdym stanie (dla zakładek)
+sub liczniki ( $self, $operator ) {
+    my %l;
+    for my $s (@STANY) {
+        my ( $id, undef, $where, $op ) = @$s;
+        ( $l{$id} ) = $self->dbh->selectrow_array(
+            "SELECT COUNT(*) FROM dbn WHERE $where", undef, $op ? ($operator) : () );
+    }
+    return \%l;
+}
+
+# Typy błędów obecne w bazie, z liczbą otwartych wpisów
+sub typy_bledow ($self) {
+    return $self->dbh->selectall_arrayref( '
+        SELECT  info, COUNT(*) AS ile
+        FROM    dbn
+        WHERE   donedate IS NULL AND skipdate IS NULL
+        GROUP BY info
+        ORDER BY info
+    ', { Slice => {} } );
+}
+
+# Zmiana stanu. Operator może zmieniać tylko wpisy wolne albo swoje.
+my %AKCJA = (
+    wybierz   => 'lockbor = ? WHERE lockbor IS NULL AND donedate IS NULL',
+    zwroc     => 'lockbor = NULL, reqdate = NULL, skipdate = NULL WHERE lockbor = ? AND donedate IS NULL',
+    zgloszone => 'reqdate = ? WHERE lockbor = ? AND donedate IS NULL AND reqdate IS NULL',
+    pomijaj   => 'skipdate = ? WHERE lockbor = ? AND donedate IS NULL AND skipdate IS NULL',
+    zrobione  => 'donedate = ? WHERE lockbor = ? AND donedate IS NULL',
+    wyczysc   => 'reqdate = NULL, skipdate = NULL, donedate = NULL WHERE lockbor = ?',
+);
+
+sub akcje ($self) { [ sort keys %AKCJA ] }
+
+# Zwraca liczbę zmienionych wpisów
+sub ustaw ( $self, $akcja, $operator, $dzis, @ids ) {
+    @ids = grep {/^\d+$/} @ids or return 0;
+    my $sql;
+    my @bind;
+    if ( $akcja eq 'usun' ) {
+        $sql = 'DELETE FROM dbn WHERE (lockbor IS NULL OR lockbor = ?)';
+        @bind = ($operator);
+    }
+    elsif ( my $set = $AKCJA{$akcja} ) {
+        $sql  = "UPDATE dbn SET $set";
+        @bind = $akcja =~ /^(zgloszone|pomijaj|zrobione)$/ ? ( $dzis, $operator ) : ($operator);
+    }
+    else {
+        die "Nieznana akcja: $akcja\n";
+    }
+    $sql .= ' AND id IN (' . join( ',', ('?') x @ids ) . ')';
+    my $n = $self->dbh->do( $sql, undef, @bind, @ids );
+    return $n eq '0E0' ? 0 : $n;
+}
+
+1;

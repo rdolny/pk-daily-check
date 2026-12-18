@@ -1,0 +1,123 @@
+% layout 'default';
+% title 'DBN – ' . $stan;
+% my $wybrane_info = { map { $_ => 1 } @{ $c->every_param('info') } };
+% my $pomijane_info = { map { $_ => 1 } @{ $c->every_param('bez') } };
+
+<form method="get" action="<%= url_for('lista', stan => $stan) %>" class="filtry">
+  <label>Typ
+    <select name="typ">
+      % for my $t (['', 'wszystkie'], ['a', 'AUT'], ['b', 'BIB']) {
+        <option value="<%= $t->[0] %>" <%= (param('typ') // '') eq $t->[0] ? 'selected' : '' %>><%= $t->[1] %></option>
+      % }
+    </select>
+  </label>
+  <label>Błąd
+    <select name="info">
+      <option value="">wszystkie</option>
+      % for my $t (@$typy) {
+        <option value="<%= $t->{info} %>" <%= $wybrane_info->{$t->{info}} ? 'selected' : '' %>><%= $t->{info} %> (<%= $t->{ile} %>)</option>
+      % }
+    </select>
+  </label>
+  <label>Sortuj
+    <select name="sort">
+      % for my $k (@$kolumny) {
+        <option value="<%= $k %>" <%= (param('sort') // 'haslo') eq $k ? 'selected' : '' %>><%= $k %></option>
+      % }
+    </select>
+    <select name="kier">
+      <option value="asc">A–Z</option>
+      <option value="desc" <%= (param('kier') // '') eq 'desc' ? 'selected' : '' %>>Z–A</option>
+    </select>
+  </label>
+  <label>Na stronie
+    <select name="limit">
+      % for my $l (@$limity) {
+        <option <%= $l == $limit ? 'selected' : '' %>><%= $l %></option>
+      % }
+    </select>
+  </label>
+  <label><input type="checkbox" name="marc" value="1" <%= param('marc') ? 'checked' : '' %>> rekord MARC</label>
+  <details <%= (grep { length(param("f_$_") // '') } @$kolumny) || @{ $c->every_param('bez') } ? 'open' : '' %>>
+    <summary>Więcej filtrów</summary>
+    <p class="podpowiedz">Wartość jest porównywana przez LIKE: % zastępuje dowolny ciąg znaków, _ jeden znak.</p>
+    <div class="pola-filtrow">
+      % for my $k (@$kolumny) {
+        <label><%= $k %> <input type="text" name="f_<%= $k %>" value="<%= param("f_$k") // '' %>" size="12"></label>
+      % }
+    </div>
+    <fieldset>
+      <legend>Pomiń błędy</legend>
+      % for my $t (@$typy) {
+        <label class="nowrap"><input type="checkbox" name="bez" value="<%= $t->{info} %>" <%= $pomijane_info->{$t->{info}} ? 'checked' : '' %>> <%= $t->{info} %></label>
+      % }
+    </fieldset>
+  </details>
+  <button type="submit">Pokaż</button>
+  <a href="<%= url_for('lista', stan => $stan) %>">Wyczyść filtry</a>
+</form>
+
+<nav class="stronicowanie">
+  % if ($offset > 0) {
+    <a href="<%= url_with->query({ offset => $offset - $limit < 0 ? 0 : $offset - $limit }) %>" accesskey="z">« Wstecz [z]</a>
+  % }
+  <span><%= $ile ? ($offset + 1) . '–' . ($offset + @$wiersze) . " z $ile" : 'Brak wpisów' %></span>
+  % if ($offset + $limit < $ile) {
+    <a href="<%= url_with->query({ offset => $offset + $limit }) %>" accesskey="x">Dalej [x] »</a>
+  % }
+</nav>
+
+% if (@$wiersze) {
+<form method="post" action="<%= url_for('akcja') %>" id="akcje">
+  %= csrf_field
+  <input type="hidden" name="wroc" value="<%= url_with %>">
+  <div class="przyciski">
+    <label><input type="checkbox" id="zaznacz-wszystkie"> zaznacz wszystkie</label>
+    % for my $ak (@$akcje) {
+      <button type="submit" name="akcja" value="<%= $ak->[0] %>"
+        <%== $ak->[0] eq 'usun' ? 'data-potwierdz="Usunąć zaznaczone wpisy z bazy?"' : '' %>><%= $ak->[1] %> zaznaczone</button>
+    % }
+  </div>
+
+  % for my $w (@$wiersze) {
+    % my $aut = substr($w->{bnid} // '', 0, 1) eq 'a';
+    <article class="wpis">
+      <div class="wpis-naglowek">
+        <input type="checkbox" name="id" value="<%= $w->{id} %>" class="zaznacz">
+        <strong><%= $w->{info} %></strong>
+        <span>
+          <a href="https://www.loc.gov/marc/<%= $aut ? 'authority/ad' : 'bibliographic/bd' %><%= $w->{tag} %>.html" target="_blank" rel="noopener"
+             title="Opis pola w MARC 21"><%= $w->{tag} %><%= length($w->{code} // '') ? "\$$w->{code}" : '' %></a>
+        </span>
+        <span class="haslo"><%= $w->{haslo} %></span>
+      </div>
+      <div class="wpis-dane">
+        % if ($aut) {
+          <a href="https://dbn.bn.org.pl/descriptor-details/<%= $w->{bnid} %>" target="DBN" rel="noopener">DBN</a>
+        % } else {
+          <a href="https://katalogi.bn.org.pl/permalink/48OMNIS_NLOP/vratmb/alma<%= $w->{mms} %>" target="OMNIS" rel="noopener">OMNIS</a>
+        % }
+        <span class="kopiuj" title="Kliknij, aby skopiować"><%= $w->{bnid} %></span>
+        / <span class="kopiuj" title="Kliknij, aby skopiować"><%= $w->{mms} %></span>
+        · twórca <%= $w->{tworca} %> · 008 <%= $w->{enter} %> · dodany <%= $w->{insdate} %>
+        % for my $d ([reqdate => 'zgłoszony'], [skipdate => 'pomijany'], [donedate => 'zrobiony']) {
+          % if ($w->{$d->[0]}) {
+            · <%= $d->[1] %> <%= $w->{$d->[0]} %>
+          % }
+        % }
+        <span class="wpis-akcje">
+          % for my $ak (@$akcje) {
+            <button type="submit" name="wiersz" value="<%= $w->{id} %>:<%= $ak->[0] %>"
+              <%== $ak->[0] eq 'usun' ? 'data-potwierdz="Usunąć ten wpis z bazy?"' : '' %>><%= $ak->[1] %></button>
+          % }
+        </span>
+      </div>
+      <details <%= param('marc') ? 'open' : '' %>>
+        <summary>Rekord MARC</summary>
+        <pre class="marc"><% for my $l (split /\n/, $w->{txt}) { %><span class="<%= substr($l, 0, 3) eq ($w->{tag} // '') ? 'pole-bledu' : '' %>"><%= $l %></span>
+<% } %></pre>
+      </details>
+    </article>
+  % }
+</form>
+% }
