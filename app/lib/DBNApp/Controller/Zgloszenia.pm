@@ -93,10 +93,10 @@ my %KOMUNIKAT = (
 my %POBRANE;
 my $WAZNOSC = 600;
 
-# Wpis BIB z identyfikatora w adresie albo undef
-sub _wpis_bib ($c) {
+# Wpis (BIB albo AUT) z identyfikatora w adresie albo undef
+sub _wpis ($c) {
     my $w = $c->zgloszenia->wpis( $c->stash('id') );
-    return $w && ( $w->{bnid} // '' ) =~ /^b/ && ( $w->{mms} // '' ) =~ /^\d+$/ ? $w : undef;
+    return $w && ( $w->{bnid} // '' ) =~ /^[ab]1/ && ( $w->{mms} // '' ) =~ /^\d+$/ ? $w : undef;
 }
 
 # Promise z { tekst, czas } albo { blad, czas }
@@ -124,7 +124,7 @@ sub _wynik ( $c, $w, $p ) {
 my %DO_ZAMKNIECIA = ( naprawiony => 1, brak_rekordu => 1 );
 
 sub weryfikuj ($c) {
-    my $w = _wpis_bib($c) or return $c->reply->not_found;
+    my $w = _wpis($c) or return $c->reply->not_found;
     $c->render_later;
     $c->_pobierz_p($w)->then( sub ($p) {
         my $wynik = $c->_wynik( $w, $p );
@@ -141,7 +141,7 @@ sub weryfikuj ($c) {
 # Zamknięcie wpisu, którego błąd został już poprawiony. Serwer sprawdza
 # rekord jeszcze raz i zamyka wpis tylko wtedy, gdy błędu nie ma.
 sub zamknij ($c) {
-    my $w = _wpis_bib($c) or return $c->reply->not_found;
+    my $w = _wpis($c) or return $c->reply->not_found;
     return $c->render( text => 'Formularz wygasł, odśwież stronę.', status => 403 )
       if $c->validation->csrf_protect->has_error('csrf_token');
 

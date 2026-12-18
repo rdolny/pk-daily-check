@@ -63,4 +63,34 @@ like $r->{komunikat}, qr/inny rekord/, 'komunikat o innym rekordzie';
 is $v->sprawdz( { %w, tag => '551', code => '_', info => 'tag spoza MARC' }, "<html>błąd serwera</html>" )->{stan}, 'blad',
   'nieczytelna odpowiedź';
 
+# Pole 490 (z cyfrą 9, ale nie lokalne) da się sprawdzić
+is $v->sprawdz( { %w, tag => '490', code => 'a', info => 'dolar w podpolu' }, isoalma('490 0  _aSeria $v 1') )->{stan}, 'jest',
+  'pole 490 sprawdzane';
+
+# AUT: w isoalma 001 to MMS, identyfikator BN w 035, brak 009, pola lokalne 9XX
+sub isoalma_aut (@pola) {
+    return join '', map {"$_\r\n"} 'LDR 00000nz  a2200000n  4500', '001     9812345678905606', '005     20261215133948.0',
+      '008     261215n||aznnnaabn          |a aaa    |c', '035    _a(PL)a1000000000009', '040    _aPOZN M', @pola,
+      '910    _aLokalne', '999    _a ';
+}
+my %a = ( bnid => 'a1000000000009', mms => '9812345678905606' );
+( $ldr, $lista ) = $v->parsuj( isoalma_aut('100 1  _aKowalski, Jan'), 'AUT' );
+is_deeply [ map { $_->[0] } @$lista ], [qw( 001 005 008 009 035 040 100 )], 'AUT: 009 dodane, 9XX usunięte';
+is $lista->[0][1], 'a1000000000009',   'AUT: 001 z pola 035';
+is $lista->[3][1], '9812345678905606', 'AUT: 009 to MMS';
+
+$r = $v->sprawdz( { %a, tag => '100', code => 'a', info => 'cyfry w 100$a' }, isoalma_aut('100 0  _aSzymon (murator ; czynny ok. 1526-1528)') );
+is $r->{stan}, 'jest', 'AUT: błąd nadal występuje';
+like $r->{rekord}, qr/^001 a1000000000009$/m, 'AUT: aktualny rekord z identyfikatorem BN';
+is $v->sprawdz( { %a, tag => '100', code => 'a', info => 'cyfry w 100$a' }, isoalma_aut('100 0  _aSzymon $c (murator)') )->{stan},
+  'naprawiony', 'AUT: błąd poprawiony';
+is $v->sprawdz( { %a, tag => '100', code => 'd', info => 'brak cyfr w 100$d' }, isoalma_aut('100 1  _aDunchad', '       _d(czynny w IX w.)') )->{stan},
+  'jest', 'AUT: kontrola tylko dla AUT';
+is $v->sprawdz( { %a, tag => '999', code => '_', info => 'pole bez alfanumerycznych' }, isoalma_aut() )->{stan}, 'niesprawdzalny',
+  'AUT: pola lokalne 9XX';
+like $v->sprawdz( { %a, bnid => 'a1000000000008', tag => '100', code => 'a', info => 'cyfry w 100$a' }, isoalma_aut('100 1  _aX') )->{komunikat},
+  qr/inny rekord/, 'AUT: inny rekord niż we wpisie';
+like $v->sprawdz( { %a, tag => '100', code => 'a', info => 'cyfry w 100$a' }, "LDR 00000nz  a2200000n  4500\r\n001     98\r\n" )->{komunikat},
+  qr/035/, 'AUT: brak identyfikatora w 035';
+
 done_testing;

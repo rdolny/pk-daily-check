@@ -113,7 +113,7 @@
           % }
         </span>
       </div>
-      % if (!$aut) {
+      % if (($w->{mms} // '') =~ /^\d+$/) {
         <div class="weryfikacja" data-url="<%= url_for('weryfikuj', id => $w->{id}) %>">
           <span class="podpowiedz">Sprawdzam aktualny rekord…</span>
         </div>

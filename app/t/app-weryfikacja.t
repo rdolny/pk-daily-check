@@ -25,7 +25,7 @@ $dbn->do( '
 my $ins = $dbn->prepare('INSERT INTO dbn (bnid,mms,haslo,tworca,enter,tag,code,info,insdate) VALUES (?,?,?,?,?,?,?,?,?)');
 $ins->execute( 'b1000000000001', '9911', 'Tytuł', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
 $ins->execute( 'b1000000000002', '9922', 'Inny',  'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
-$ins->execute( 'a1000000000003', '9933', 'Hasło', 'WA N', '201101', '100', 'a', 'cyfry w 100$a',  '2026-12-17' );
+$ins->execute( 'a1000000000003', '9833', 'Hasło', 'WA N', '201101', '100', 'a', 'cyfry w 100$a',  '2026-12-17' );
 $ins->execute( 'b1000000000004', '9944', 'Brak',  'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
 $ins->execute( 'b1000000000005', '9955', 'Popr.', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
 $ins->execute( 'b1000000000006', '9966', 'Cudzy', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
@@ -39,6 +39,10 @@ $t->app->routes->get('/test-isoalma')->to( cb => sub ($c) {
     $pobrania{$mms}++;
     return $c->render( text => 'awaria', status => 500 ) if $mms eq '9922';
     return $c->render( text => '' ) if $mms eq '9944';
+    $c->res->headers->content_type('text/plain; charset=UTF-8');
+    return $c->render( text => join '', map {"$_\r\n"} 'LDR 00000nz  a2200000n  4500', "001     $mms",
+        '008     261215n||aznnnaabn          |a aaa    |c', '035    _a(PL)a1000000000003', '040    _aWA N',
+        '100 0  _aSzymon (murator ; czynny ok. 1526-1528)' ) if $mms eq '9833';
     my $bnid = 'b100000000000' . substr( $mms, -1 );
     $c->res->headers->content_type('text/plain; charset=UTF-8');
     $c->render( text => join '', map {"$_\r\n"} 'LDR 00000nam a2200000 i 4500', "001     $mms", '005     20261216110349.0',
@@ -52,9 +56,9 @@ $t->post_ok( '/login' => form =>
       { login => 'jan', haslo => 'tajne', csrf_token => $t->tx->res->dom->at('input[name=csrf_token]')->val } );
 
 # Miejsce na wynik tylko przy rekordach BIB
-$t->get_ok('/zgloszenia/triage')->element_count_is( '.weryfikacja[data-url]', 4 )
+$t->get_ok('/zgloszenia/triage')->element_count_is( '.weryfikacja[data-url]', 5 )
   ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/1"]')
-  ->element_exists_not('.weryfikacja[data-url="/zgloszenia/weryfikuj/3"]');
+  ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/3"]');
 
 $t->get_ok('/zgloszenia/weryfikuj/1')->status_is(200)->text_like( '.weryfikacja-wynik.jest' => qr/nadal występuje/ )
   ->content_like(qr/551  7 \$a Polska/)->content_like(qr/005: 20261216110349\.0/)->element_exists_not('html');
@@ -66,7 +70,8 @@ $t->get_ok('/zgloszenia/weryfikuj/2');
 is $pobrania{9922}, 2, 'błędu pobierania nie zapamiętujemy';
 
 $t->get_ok('/zgloszenia/weryfikuj/4')->status_is(200)->text_like( '.weryfikacja-wynik' => qr/Rekordu nie ma w katalogu/ );
-$t->get_ok('/zgloszenia/weryfikuj/3')->status_is(404);
+$t->get_ok('/zgloszenia/weryfikuj/3')->status_is(200)->text_like( '.weryfikacja-wynik.jest' => qr/nadal występuje/ )
+  ->content_like(qr/001 a1000000000003/);
 $t->get_ok('/zgloszenia/weryfikuj/999')->status_is(404);
 
 # Zamykanie naprawionych: przycisk tylko, gdy błędu nie ma
@@ -97,7 +102,7 @@ is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 2'), undef, 'bez r
 $t->post_ok( '/zgloszenia/zamknij/4' => form => { csrf_token => $csrf } )->text_is( '.zamknieto' => 'Zamknięto jako naprawiony.' );
 $t->post_ok( '/zgloszenia/zamknij/6' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/inną osobę/ );
 is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 6'), undef, 'cudzy wpis nie zamknięty';
-$t->post_ok( '/zgloszenia/zamknij/3' => form => { csrf_token => $csrf } )->status_is(404);
+$t->post_ok( '/zgloszenia/zamknij/3' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/nadal występuje/ );
 
 # Ogólny formularz akcji nie przyjmuje zamykania bez weryfikacji
 $t->get_ok('/zgloszenia/triage');

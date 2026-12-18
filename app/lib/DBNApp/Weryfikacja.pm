@@ -3,14 +3,15 @@ use Mojo::Base -base, -signatures;
 use DBNApp::MARC;
 
 # Sprawdza, czy błąd z wpisu w tabeli dbn nadal występuje w aktualnym
-# rekordzie bibliograficznym z isoalma.bn.org.pl. Kontrole są te same co
+# rekordzie (BIB albo AUT) z isoalma.bn.org.pl. Kontrole są te same co
 # w pk-daily-check.pl: skrypt jest wczytywany jako biblioteka (main() się
 # nie uruchamia, gdy plik jest wczytany przez require).
 
 has 'skrypt';    # ścieżka do pk-daily-check.pl
 
-# Pola zasobów mają w isoalma inną postać niż w zrzucie z data.bn.org.pl,
-# a pól lokalnych 9XX w isoalma nie ma; błędów w nich nie da się sprawdzić.
+# Pola zasobów (BIB) mają w isoalma inną postać niż w zrzucie z
+# data.bn.org.pl, a pola lokalne 9XX są różne w obu źródłach; błędów w nich
+# nie da się sprawdzić.
 my %NIESPRAWDZALNE = map { $_ => 1 } qw( 852 853 854 855 863 864 865 866 867 868 876 877 878 );
 
 sub wczytaj ($self) {
@@ -32,13 +33,16 @@ sub wczytaj ($self) {
     return $wczytane{$plik} = 1;
 }
 
-sub niesprawdzalne ( $self, $tag ) { $NIESPRAWDZALNE{ $tag // '' } || ( $tag // '' ) =~ /9/ }
+sub niesprawdzalne ( $self, $tag, $typ = 'BIB' ) {
+    return 1 if ( $tag // '' ) =~ /^9/;
+    return $typ eq 'BIB' && $NIESPRAWDZALNE{ $tag // '' };
+}
 
-# Tekst z isoalma (zdekodowany) -> [ etykieta, [ [tag, treść], ... ] ].
-# Pole danych: "TAG WW _kwartość", kolejne podpola "       _kwartość",
-# pole kontrolne "TAG     wartość". Wiersz, który nie pasuje do żadnego
-# wzoru, to dalszy ciąg wartości ze znakiem nowej linii w środku.
-sub parsuj ( $self, $tekst ) {
+# Tekst z isoalma (zdekodowany) -> ( etykieta, [ [tag, treść], ... ] ) w postaci
+# jak w zrzucie. Pole danych: "TAG WW _kwartość", kolejne podpola
+# "       _kwartość", pole kontrolne "TAG     wartość". Wiersz, który nie pasuje
+# do żadnego wzoru, to dalszy ciąg wartości ze znakiem nowej linii w środku.
+sub parsuj ( $self, $tekst, $typ = 'BIB' ) {
     $tekst =~ s/\r?\n\z//;
     my ( $ldr, @lista );
     for my $l ( split /\r?\n/, $tekst ) {
@@ -51,9 +55,23 @@ sub parsuj ( $self, $tekst ) {
     }
     die "Brak etykiety rekordu (LDR)\n" unless defined $ldr;
 
-    # W isoalma 001 to MMS, a 009 identyfikator BN; w zrzucie odwrotnie
     my %p = map { $_->[0] => $_ } grep { $_->[0] =~ /^00[19]$/ } @lista;
-    ( $p{'001'}[1], $p{'009'}[1] ) = ( $p{'009'}[1], $p{'001'}[1] ) if $p{'001'} && $p{'009'};
+    if ( $typ eq 'AUT' ) {
+        # W isoalma 001 to MMS, identyfikator BN jest tylko w 035 "(PL)a...";
+        # w zrzucie 001 to identyfikator BN, a 009 MMS. Pola lokalne 9XX
+        # są tylko w isoalma.
+        my ($id) = map { /\x1Fa\(PL\)(a1[0-9]+)/ ? $1 : () } map { $_->[1] } grep { $_->[0] eq '035' } @lista;
+        die "Brak identyfikatora BN w polu 035\n" unless $id;
+        my $mms = $p{'001'} ? $p{'001'}[1] : '';
+        @lista = grep { $_->[0] !~ /^9/ && $_->[0] ne '009' } @lista;
+        if ( $p{'001'} ) { $p{'001'}[1] = $id } else { unshift @lista, [ '001', $id ] }
+        my ($i008) = grep { $lista[$_][0] eq '008' } 0 .. $#lista;
+        splice @lista, defined $i008 ? $i008 + 1 : @lista, 0, [ '009', $mms ];
+    }
+    else {
+        # W isoalma 001 to MMS, a 009 identyfikator BN; w zrzucie odwrotnie
+        ( $p{'001'}[1], $p{'009'}[1] ) = ( $p{'009'}[1], $p{'001'}[1] ) if $p{'001'} && $p{'009'};
+    }
     return ( $ldr, \@lista );
 }
 
@@ -66,9 +84,10 @@ sub sprawdz ( $self, $w, $tekst ) {
 
     my $wynik = eval {
         $self->wczytaj;
-        my ( $ldr, $lista ) = $self->parsuj($tekst);
-        my $r = main::rekord( 'BIB', $ldr, $lista, [], 1 )
-          or die "Rekord bez identyfikatora BN w polu 009\n";
+        my $typ = substr( $w->{bnid} // '', 0, 1 ) eq 'a' ? 'AUT' : 'BIB';
+        my ( $ldr, $lista ) = $self->parsuj( $tekst, $typ );
+        my $r = main::rekord( $typ, $ldr, $lista, [], 1 )
+          or die "Rekord bez identyfikatora BN\n";
         die "Pobrano inny rekord ($r->{id} zamiast $w->{bnid})\n" if $r->{id} ne $w->{bnid};
 
         my %jest  = map { $_->[0] => 1 } main::sprawdz($r);
@@ -78,7 +97,7 @@ sub sprawdz ( $self, $w, $tekst ) {
             rekord => DBNApp::MARC::xml_na_tekst( main::xml( $r, $oznacz ) ),
             f005   => $r->{pola}{'005'} ? $r->{pola}{'005'}[0][1] : '',
         );
-        if ( $self->niesprawdzalne( $w->{tag} ) ) {
+        if ( $self->niesprawdzalne( $w->{tag}, $typ ) ) {
             return {
                 %w,
                 stan      => 'niesprawdzalny',
