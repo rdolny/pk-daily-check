@@ -1,0 +1,19 @@
+% my %klasa = (jest => 'jest', naprawiony => 'naprawiony', brak_rekordu => 'naprawiony', niesprawdzalny => 'nieznany', blad => 'nieznany');
+<span class="weryfikacja-wynik <%= $klasa{$wynik->{stan}} %>"><%= $wynik->{komunikat} %></span>
+% if ($zamknij) {
+  <button type="button" class="zamknij-naprawione" data-url="<%= url_for('zamknij', id => $w->{id}) %>"
+          data-csrf="<%= csrf_token %>">Zamknij naprawione</button>
+% }
+% if (my $k = stash 'komunikat') {
+  <span class="<%= stash('zamkniety') ? 'zamknieto' : 'nie-zamknieto' %>"><%= $k %></span>
+% }
+<span class="podpowiedz">
+  isoalma, pobrano <%= POSIX::strftime('%H:%M', localtime $czas) %><%= $wynik->{f005} ? ', 005: ' . $wynik->{f005} : '' %>
+</span>
+% if (defined $wynik->{rekord}) {
+  <details>
+    <summary>Aktualny rekord</summary>
+    <pre class="marc"><% for my $l (split /\n/, $wynik->{rekord}) { %><span class="<%= substr($l, 0, 3) eq ($w->{tag} // '') ? 'pole-bledu' : '' %>"><%= $l %></span>
+<% } %></pre>
+  </details>
+% }

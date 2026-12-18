@@ -1,0 +1,107 @@
+use v5.36;
+use utf8;
+use FindBin;
+use lib "$FindBin::Bin/../lib";
+use Test::More;
+use Test::Mojo;
+use File::Temp qw( tempdir );
+use DBI;
+use Crypt::Eksblowfish::Bcrypt qw( bcrypt en_base64 );
+
+# Weryfikacja w aplikacji; isoalma zastąpiona trasą w samej aplikacji
+my $dir = tempdir( CLEANUP => 1 );
+my %db  = map { $_ => { dsn => "dbi:SQLite:dbname=$dir/$_.db" } } qw( dbn koha );
+my $dbn  = DBI->connect( $db{dbn}{dsn},  '', '', { RaiseError => 1, sqlite_unicode => 1 } );
+my $koha = DBI->connect( $db{koha}{dsn}, '', '', { RaiseError => 1, sqlite_unicode => 1 } );
+$koha->do('CREATE TABLE borrowers (borrowernumber INT, userid TEXT, password TEXT, firstname TEXT, surname TEXT)');
+$koha->do( 'INSERT INTO borrowers VALUES (?,?,?,?,?)', undef, 7, 'jan',
+    bcrypt( 'tajne', '$2a$08$' . en_base64( join '', map { chr int rand 256 } 1 .. 16 ) ), 'Jan', 'Kowalski' );
+$dbn->do( '
+    CREATE TABLE dbn (
+        id INTEGER PRIMARY KEY AUTOINCREMENT, bnid TEXT, mms TEXT, haslo TEXT, tworca TEXT,
+        enter TEXT, tag TEXT, code TEXT, info TEXT, xml TEXT, insdate TEXT,
+        reqdate TEXT, donedate TEXT, skipdate TEXT, lockbor INT
+    )' );
+my $ins = $dbn->prepare('INSERT INTO dbn (bnid,mms,haslo,tworca,enter,tag,code,info,insdate) VALUES (?,?,?,?,?,?,?,?,?)');
+$ins->execute( 'b1000000000001', '9911', 'Tytuł', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
+$ins->execute( 'b1000000000002', '9922', 'Inny',  'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
+$ins->execute( 'a1000000000003', '9933', 'Hasło', 'WA N', '201101', '100', 'a', 'cyfry w 100$a',  '2026-12-17' );
+$ins->execute( 'b1000000000004', '9944', 'Brak',  'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
+$ins->execute( 'b1000000000005', '9955', 'Popr.', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
+$ins->execute( 'b1000000000006', '9966', 'Cudzy', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
+$dbn->do('UPDATE dbn SET lockbor = 8 WHERE id = 6');
+
+my $t = Test::Mojo->new( DBNApp => { secrets => ['test'], db => \%db, isoalma_url => '/test-isoalma?mmsid=' } );
+$t->app->ua->server->app( $t->app );    # względne adresy trafiają do samej aplikacji
+my %pobrania;
+$t->app->routes->get('/test-isoalma')->to( cb => sub ($c) {
+    my $mms = $c->param('mmsid');
+    $pobrania{$mms}++;
+    return $c->render( text => 'awaria', status => 500 ) if $mms eq '9922';
+    return $c->render( text => '' ) if $mms eq '9944';
+    my $bnid = 'b100000000000' . substr( $mms, -1 );
+    $c->res->headers->content_type('text/plain; charset=UTF-8');
+    $c->render( text => join '', map {"$_\r\n"} 'LDR 00000nam a2200000 i 4500', "001     $mms", '005     20261216110349.0',
+        '008     201101s2020    pl            000 0 pol c', "009     $bnid", '040    _aWA N', '245 10 _aTytuł',
+        $mms =~ /^99[56]/ ? '651  7 _aPolska' : '551  7 _aPolska' );
+} );
+
+$t->get_ok('/zgloszenia/weryfikuj/1')->status_is(302);    # bez logowania
+$t->get_ok('/login');
+$t->post_ok( '/login' => form =>
+      { login => 'jan', haslo => 'tajne', csrf_token => $t->tx->res->dom->at('input[name=csrf_token]')->val } );
+
+# Miejsce na wynik tylko przy rekordach BIB
+$t->get_ok('/zgloszenia/triage')->element_count_is( '.weryfikacja[data-url]', 4 )
+  ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/1"]')
+  ->element_exists_not('.weryfikacja[data-url="/zgloszenia/weryfikuj/3"]');
+
+$t->get_ok('/zgloszenia/weryfikuj/1')->status_is(200)->text_like( '.weryfikacja-wynik.jest' => qr/nadal występuje/ )
+  ->content_like(qr/551  7 \$a Polska/)->content_like(qr/005: 20261216110349\.0/)->element_exists_not('html');
+$t->get_ok('/zgloszenia/weryfikuj/1')->status_is(200);
+is $pobrania{9911}, 1, 'drugie wyświetlenie z pamięci, bez ponownego pobrania';
+
+$t->get_ok('/zgloszenia/weryfikuj/2')->status_is(200)->text_like( '.weryfikacja-wynik.nieznany' => qr/Nie udało się pobrać/ );
+$t->get_ok('/zgloszenia/weryfikuj/2');
+is $pobrania{9922}, 2, 'błędu pobierania nie zapamiętujemy';
+
+$t->get_ok('/zgloszenia/weryfikuj/4')->status_is(200)->text_like( '.weryfikacja-wynik' => qr/Rekordu nie ma w katalogu/ );
+$t->get_ok('/zgloszenia/weryfikuj/3')->status_is(404);
+$t->get_ok('/zgloszenia/weryfikuj/999')->status_is(404);
+
+# Zamykanie naprawionych: przycisk tylko, gdy błędu nie ma
+$t->get_ok('/zgloszenia/weryfikuj/1')->element_exists_not('button.zamknij-naprawione');
+$t->get_ok('/zgloszenia/weryfikuj/5')->text_like( '.weryfikacja-wynik.naprawiony' => qr/Błędu już nie ma/ )
+  ->element_exists('button.zamknij-naprawione[data-url="/zgloszenia/zamknij/5"]');
+my $csrf = $t->tx->res->dom->at('button.zamknij-naprawione')->attr('data-csrf');
+$t->get_ok('/zgloszenia/weryfikuj/4')->element_exists('button.zamknij-naprawione');
+
+$t->post_ok('/zgloszenia/zamknij/5')->status_is(403);
+is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 5'), undef, 'bez CSRF nie zamyka';
+
+$t->post_ok( '/zgloszenia/zamknij/5' => form => { csrf_token => $csrf } )->status_is(200)
+  ->text_is( '.zamknieto' => 'Zamknięto jako naprawiony.' )->element_exists_not('button.zamknij-naprawione');
+ok $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 5'), 'wpis zamknięty (donedate)';
+is $dbn->selectrow_array('SELECT lockbor FROM dbn WHERE id = 5'), undef, 'lockbor bez zmian';
+$t->post_ok( '/zgloszenia/zamknij/5' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/był już zamknięty/ );
+$t->get_ok('/zgloszenia/weryfikuj/5')->element_exists_not('button.zamknij-naprawione');
+
+# Błąd nadal jest: serwer nie zamyka, nawet gdy zapytanie wysłano ręcznie
+$t->post_ok( '/zgloszenia/zamknij/1' => form => { csrf_token => $csrf } )->status_is(200)
+  ->text_like( '.nie-zamknieto' => qr/Nie zamknięto: Błąd nadal występuje/ );
+is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 1'), undef, 'wpis z błędem nie zamknięty';
+$t->post_ok( '/zgloszenia/zamknij/2' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/Nie udało się pobrać/ );
+is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 2'), undef, 'bez rekordu z isoalma nie zamyka';
+
+# Rekordu nie ma w katalogu: można zamknąć; wpis innej osoby: nie
+$t->post_ok( '/zgloszenia/zamknij/4' => form => { csrf_token => $csrf } )->text_is( '.zamknieto' => 'Zamknięto jako naprawiony.' );
+$t->post_ok( '/zgloszenia/zamknij/6' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/inną osobę/ );
+is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 6'), undef, 'cudzy wpis nie zamknięty';
+$t->post_ok( '/zgloszenia/zamknij/3' => form => { csrf_token => $csrf } )->status_is(404);
+
+# Ogólny formularz akcji nie przyjmuje zamykania bez weryfikacji
+$t->get_ok('/zgloszenia/triage');
+$t->post_ok( '/zgloszenia/akcja' => form => { akcja => 'zamknij', id => 1, csrf_token => $csrf } )->status_is(302);
+is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 1'), undef, 'akcja zamknij niedostępna w formularzu';
+
+done_testing;

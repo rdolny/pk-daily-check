@@ -113,8 +113,13 @@
           % }
         </span>
       </div>
+      % if (!$aut) {
+        <div class="weryfikacja" data-url="<%= url_for('weryfikuj', id => $w->{id}) %>">
+          <span class="podpowiedz">Sprawdzam aktualny rekord…</span>
+        </div>
+      % }
       <details <%= param('marc') ? 'open' : '' %>>
-        <summary>Rekord MARC</summary>
+        <summary>Rekord MARC ze zrzutu</summary>
         <pre class="marc"><% for my $l (split /\n/, $w->{txt}) { %><span class="<%= substr($l, 0, 3) eq ($w->{tag} // '') ? 'pole-bledu' : '' %>"><%= $l %></span>
 <% } %></pre>
       </details>

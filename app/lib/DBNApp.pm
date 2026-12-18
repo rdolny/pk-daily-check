@@ -6,6 +6,7 @@ use DBNApp::Model::Zgloszenia;
 use DBNApp::Model::Koha;
 use DBNApp::MARC;
 use DBNApp::Maile;
+use DBNApp::Weryfikacja;
 
 sub startup ($self) {
     my $config = $self->plugin(
@@ -44,6 +45,11 @@ sub startup ($self) {
     );
     $self->helper( maile => sub ($c) {$maile} );
 
+    my $weryfikacja = DBNApp::Weryfikacja->new(
+        skrypt => $config->{skrypt} // $self->home->child( '..', 'pk-daily-check.pl' )->to_string );
+    $self->helper( weryfikacja => sub ($c) {$weryfikacja} );
+    $self->ua->connect_timeout(10)->request_timeout(30)->max_redirects(3);
+
     my $r = $self->routes;
     $r->get('/login')->to('auth#formularz')->name('login');
     $r->post('/login')->to('auth#zaloguj');
@@ -57,6 +63,8 @@ sub startup ($self) {
     $zalogowany->get('/')->to( cb => sub ($c) { $c->redirect_to( 'lista', stan => 'triage' ) } );
     $zalogowany->get('/zgloszenia/:stan')->to('zgloszenia#lista')->name('lista');
     $zalogowany->post('/zgloszenia/akcja')->to('zgloszenia#akcja')->name('akcja');
+    $zalogowany->get('/zgloszenia/weryfikuj/<id:num>')->to('zgloszenia#weryfikuj')->name('weryfikuj');
+    $zalogowany->post('/zgloszenia/zamknij/<id:num>')->to('zgloszenia#zamknij')->name('zamknij');
 }
 
 sub _atrybuty ($dsn) {

@@ -116,6 +116,17 @@ Stan wpisu wynika z kolumn: `lockbor` (kto wybrał), `reqdate` (zgłoszone), `sk
 
 Filtry, sortowanie, liczba wpisów na stronie i pola „rekord MARC” i „mail” są zapisywane w sesji (ciasteczko, 7 dni) i przechodzą między zakładkami; „Wyczyść filtry” je usuwa. Pozycja na liście (offset) zależy od zakładki i nie jest zapamiętywana.
 
+### Weryfikacja aktualnego rekordu (BIB)
+
+Zrzut jest przetwarzany kilka–kilkanaście godzin po wykonaniu, więc błąd mógł już zostać poprawiony. Przy każdym wpisie BIB aplikacja pobiera aktualny rekord z `https://isoalma.bn.org.pl/cgi-bin/marc?mmsid=MMS` i sprawdza go tymi samymi kontrolami co `pk-daily-check.pl` (skrypt jest wczytywany jako biblioteka). Wynik: błąd nadal występuje, błędu już nie ma, rekordu nie ma w katalogu albo nie da się sprawdzić. Obok jest aktualny rekord z podświetlonym polem.
+
+- Permalink OMNIS (`katalogi.bn.org.pl/permalink/…`) nie nadaje się do pobierania: zwraca stronę Primo bez danych rekordu.
+- isoalma zwraca tekst: `TAG WW _kwartość`, kolejne podpola w osobnych wierszach z siedmioma spacjami na początku, wiersze zakończone CRLF. W 001 jest MMS, w 009 identyfikator BN (w zrzucie odwrotnie). Znak nowej linii w treści pola dzieli wiersz; wiersz, który nie pasuje do wzoru, jest dołączany do poprzedniej wartości.
+- Pola zasobów (852–878) mają w isoalma inną postać niż w zrzucie, a pól 9XX tam nie ma: błędów w nich nie da się sprawdzić. Pole 005 też się różni (w zrzucie to data eksportu), więc nie służy do porównań.
+- Gdy błędu już nie ma (albo rekordu nie ma w katalogu), obok wyniku jest przycisk „Zamknij naprawione”. Serwer sprawdza wtedy rekord jeszcze raz i dopiero gdy błędu nie ma, ustawia `donedate` (jak skrypt przy zamykaniu naprawionych; `lockbor` bez zmian). Zamknąć można wpis wolny albo własny; zamknięcie trafia do logu aplikacji z nazwą osoby.
+- Rekordy są pobierane w tle po wyświetleniu strony (najwyżej 4 naraz); pobrany rekord jest pamiętany przez 10 minut.
+- Rekordy wzorcowe (AUT) nie są na razie sprawdzane.
+
 ### Szablony maili (`app/maile/`)
 
 Każdy typ błędu ma plik z szablonem maila do BN: nazwa błędu małymi literami, bez polskich znaków, z `-` zamiast spacji i znaków specjalnych, np. `cyfry w 100$a` → `cyfry-w-100-a.txt`. Gdy pliku brak, używany jest `_domyslny.txt`. Test `app/t/maile.t` sprawdza, czy każdy typ z `%INFO_BAZY` ma swój szablon, więc nowy błąd w skrypcie wymaga też nowego szablonu.

@@ -96,3 +96,18 @@ fieldset { margin-top: .5rem; display: flex; flex-wrap: wrap; gap: .2rem 1rem; }
   margin: .3rem 0;
 }
 .mail p { margin: .3rem 0; }
+
+.weryfikacja { margin: .3rem 0; }
+.weryfikacja-wynik {
+  display: inline-block;
+  padding: .1rem .5rem;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.weryfikacja-wynik.jest       { background: #fde8e8; border: 1px solid #e09a9a; }
+.weryfikacja-wynik.naprawiony { background: #e3f4e5; border: 1px solid #8bc48f; }
+.weryfikacja-wynik.nieznany   { background: #f0f0f0; border: 1px solid #bbb; }
+.zamknij-naprawione { margin-left: .5rem; }
+.zamknieto { color: #1e6b2a; font-weight: 600; margin-left: .5rem; }
+.nie-zamknieto { color: #a12b2b; font-weight: 600; margin-left: .5rem; }
+.wpis.zamkniety { opacity: .55; }

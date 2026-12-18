@@ -17,6 +17,10 @@
     # mail_do => 'b.systemowy@bn.org.pl',
     # maile   => '/home/rd/pk-daily-check/app/maile',
 
+    # Weryfikacja rekordów BIB: źródło aktualnych rekordów i skrypt z kontrolami
+    # isoalma_url => 'https://isoalma.bn.org.pl/cgi-bin/marc?mmsid=',
+    # skrypt      => '/home/rd/pk-daily-check/pk-daily-check.pl',
+
     # Ciasteczko tylko przez HTTPS (za Apache z SSL)
     secure_cookie => 1,
 

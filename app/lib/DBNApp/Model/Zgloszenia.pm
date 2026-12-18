@@ -87,6 +87,10 @@ sub typy_bledow ($self) {
     ', { Slice => {} } );
 }
 
+sub wpis ( $self, $id ) {
+    return $self->dbh->selectrow_hashref( 'SELECT * FROM dbn WHERE id = ?', undef, $id );
+}
+
 # Zmiana stanu. Operator może zmieniać tylko wpisy wolne albo swoje.
 my %AKCJA = (
     wybierz   => 'lockbor = ? WHERE lockbor IS NULL AND donedate IS NULL',
@@ -94,6 +98,9 @@ my %AKCJA = (
     zgloszone => 'reqdate = ? WHERE lockbor = ? AND donedate IS NULL AND reqdate IS NULL',
     pomijaj   => 'skipdate = ? WHERE lockbor = ? AND donedate IS NULL AND skipdate IS NULL',
     zrobione  => 'donedate = ? WHERE lockbor = ? AND donedate IS NULL',
+    # Błąd poprawiony w katalogu (sprawdzone w aktualnym rekordzie); wpis
+    # wolny albo własny, lockbor bez zmian, jak przy zamykaniu przez skrypt
+    zamknij   => 'donedate = ? WHERE (lockbor IS NULL OR lockbor = ?) AND donedate IS NULL',
     wyczysc   => 'reqdate = NULL, skipdate = NULL, donedate = NULL WHERE lockbor = ?',
 );
 
@@ -110,7 +117,7 @@ sub ustaw ( $self, $akcja, $operator, $dzis, @ids ) {
     }
     elsif ( my $set = $AKCJA{$akcja} ) {
         $sql  = "UPDATE dbn SET $set";
-        @bind = $akcja =~ /^(zgloszone|pomijaj|zrobione)$/ ? ( $dzis, $operator ) : ($operator);
+        @bind = $akcja =~ /^(zgloszone|pomijaj|zrobione|zamknij)$/ ? ( $dzis, $operator ) : ($operator);
     }
     else {
         die "Nieznana akcja: $akcja\n";

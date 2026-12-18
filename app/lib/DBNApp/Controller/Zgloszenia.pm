@@ -89,6 +89,93 @@ my %KOMUNIKAT = (
     usun      => 'Usunięto',
 );
 
+# Aktualny rekord z isoalma: odpowiedzi trzymane w pamięci procesu przez 10 minut
+my %POBRANE;
+my $WAZNOSC = 600;
+
+# Wpis BIB z identyfikatora w adresie albo undef
+sub _wpis_bib ($c) {
+    my $w = $c->zgloszenia->wpis( $c->stash('id') );
+    return $w && ( $w->{bnid} // '' ) =~ /^b/ && ( $w->{mms} // '' ) =~ /^\d+$/ ? $w : undef;
+}
+
+# Promise z { tekst, czas } albo { blad, czas }
+sub _pobierz_p ( $c, $w ) {
+    my $teraz = time;
+    delete @POBRANE{ grep { $POBRANE{$_}{czas} < $teraz - $WAZNOSC } keys %POBRANE };
+    return Mojo::Promise->resolve( $POBRANE{ $w->{mms} } ) if $POBRANE{ $w->{mms} };
+
+    return $c->ua->get_p( ( $c->config->{isoalma_url} // 'https://isoalma.bn.org.pl/cgi-bin/marc?mmsid=' ) . $w->{mms} )
+      ->then( sub ($tx) {
+        my $res = $tx->result;
+        die 'isoalma: HTTP ' . $res->code . "\n" unless $res->is_success;
+        return $POBRANE{ $w->{mms} } = { tekst => $res->text, czas => time };
+      } )->catch( sub ($err) {
+        $c->app->log->warn("Weryfikacja $w->{mms}: $err");
+        return { blad => "Nie udało się pobrać rekordu: $err", czas => time };
+      } );
+}
+
+sub _wynik ( $c, $w, $p ) {
+    return $p->{blad} ? { stan => 'blad', komunikat => $p->{blad} } : $c->weryfikacja->sprawdz( $w, $p->{tekst} );
+}
+
+# Wpis można zamknąć jako naprawiony, gdy błędu nie ma w aktualnym rekordzie
+my %DO_ZAMKNIECIA = ( naprawiony => 1, brak_rekordu => 1 );
+
+sub weryfikuj ($c) {
+    my $w = _wpis_bib($c) or return $c->reply->not_found;
+    $c->render_later;
+    $c->_pobierz_p($w)->then( sub ($p) {
+        my $wynik = $c->_wynik( $w, $p );
+        $c->render(
+            template => 'zgloszenia/weryfikacja',
+            w        => $w,
+            wynik    => $wynik,
+            czas     => $p->{czas},
+            zamknij  => $DO_ZAMKNIECIA{ $wynik->{stan} } && !$w->{donedate},
+        );
+    } );
+}
+
+# Zamknięcie wpisu, którego błąd został już poprawiony. Serwer sprawdza
+# rekord jeszcze raz i zamyka wpis tylko wtedy, gdy błędu nie ma.
+sub zamknij ($c) {
+    my $w = _wpis_bib($c) or return $c->reply->not_found;
+    return $c->render( text => 'Formularz wygasł, odśwież stronę.', status => 403 )
+      if $c->validation->csrf_protect->has_error('csrf_token');
+
+    $c->render_later;
+    $c->_pobierz_p($w)->then( sub ($p) {
+        my $wynik = $c->_wynik( $w, $p );
+        my ( $komunikat, $zamkniety );
+        if ( $w->{donedate} ) {
+            $komunikat = "Wpis był już zamknięty ($w->{donedate}).";
+        }
+        elsif ( !$DO_ZAMKNIECIA{ $wynik->{stan} } ) {
+            $komunikat = 'Nie zamknięto: ' . $wynik->{komunikat};
+        }
+        elsif ( $c->zgloszenia->ustaw( 'zamknij', $c->operator, $c->dzis, $w->{id} ) ) {
+            $zamkniety = 1;
+            $komunikat = 'Zamknięto jako naprawiony.';
+            $c->app->log->info( sprintf '%s (bor %s): zamknij naprawiony %d (%s %s %s$%s)',
+                $c->session('nazwa') // '', $c->operator, @$w{qw( id bnid info tag code )} );
+        }
+        else {
+            $komunikat = 'Nie zamknięto: wpis jest wybrany przez inną osobę.';
+        }
+        $c->render(
+            template  => 'zgloszenia/weryfikacja',
+            w         => $w,
+            wynik     => $wynik,
+            czas      => $p->{czas},
+            zamknij   => 0,
+            komunikat => $komunikat,
+            zamkniety => $zamkniety,
+        );
+    } );
+}
+
 sub akcja ($c) {
     my $wroc = $c->param('wroc') // '';
     $wroc = $c->url_for( 'lista', stan => 'triage' ) unless $wroc =~ m{^/zgloszenia/[a-z]+(\?.*)?$};
