@@ -87,7 +87,7 @@ is_deeply bledy( bib( [ '670', '  $ax' ] ) ), ['670 _ tag spoza MARC'],
 is_deeply bledy( bib( [ '920', '  $ax' ] ) ), [], 'pole lokalne';
 is_deeply bledy( aut( [ '675', '  $ax' ], [ '675', '  $ax' ] ), 'AUT' ), [],
   '675 w AUT pomijane';
-is_deeply bledy( bib( [ '240', '  $ax' ], [ '240', '  $ay' ] ) ),
+is_deeply bledy( bib( [ '240', '10$ax' ], [ '240', '10$ay' ] ) ),
   ['240 _ wielokrotne niepowtarzalne'], 'powtórzone niepowtarzalne';
 is_deeply bledy( bib( [ '500', '  $ax' ], [ '500', '  $ay' ] ) ), [],
   'powtórzone powtarzalne';
@@ -357,6 +357,23 @@ for my $z005 ( 1, 0 ) {
       "$kat/2026-12-14/AUT-lista.tsv", 'poprzednia lista';
     is main::poprzednia_lista( 'BIB', '2026-12-16' ),
       "$kat/2026-12-15/BIB-lista.tsv", 'poprzednia lista: najnowsza';
+}
+
+# Wskaźniki (tabela z zestawień LoC)
+is_deeply bledy( bib( [ '650', ' 7$aHistoria$2DBN' ], [ '700', '1 $aKowalski, Jan' ] ) ), [],
+  'poprawne wskaźniki BIB';
+is_deeply bledy( bib( [ '245', '1x$aTytuł' ] ) ), ['245 _ błędny wskaźnik'], 'BIB 245 ind2 spoza 0-9';
+is_deeply bledy( bib( [ '650', '99$aHistoria' ] ) ), ['650 _ błędny wskaźnik'], 'BIB 650 oba wskaźniki';
+is_deeply bledy( bib( [ '500', '1 $aUwaga' ] ) ), ['500 _ błędny wskaźnik'], 'BIB 500: wskaźnik nieokreślony musi być spacją';
+is_deeply bledy( aut( [ '100', '2 $aKowalski, Jan' ] ), 'AUT' ), ['100 _ błędny wskaźnik'], 'AUT 100 ind1 2';
+is_deeply bledy( aut( [ '100', '1 $aKowalski, Jan' ], [ '400', '0 $aJan' ] ), 'AUT' ), [], 'poprawne wskaźniki AUT';
+is_deeply bledy( bib( [ '880', 'xx$6245-01$aTytuł' ], [ '949', 'zz$aLokalne' ] ) ), [], 'bez sprawdzania 880 i pól z 9';
+is_deeply bledy( bib( [ '500', '$aBez wskaźników' ] ) ), ['500 _ błędny wskaźnik'], 'brak wskaźników';
+{
+    my $r = main::czytaj_rekord( bib( [ '650', '39$aHistoria' ] ), 'BIB' );
+    my ($b) = grep { $_->[3] eq 'błędny wskaźnik' } main::sprawdz($r);
+    is $b->[4], "ind1 '3' (dozwolone: #012); ind2 '9' (dozwolone: 01234567)", 'szczegóły błędu';
+    is $b->[5], 1, 'na razie tylko do TSV';
 }
 
 # Blokada zamykania

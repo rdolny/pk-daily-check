@@ -75,6 +75,16 @@ Błędy w polach lokalnych (9XX) trafiają tylko do TSV. Nie są zgłaszane znak
 
 W `*-bledy.tsv` i w XML zapisanym w bazie przy tych błędach niewłaściwy znak jest zastąpiony kodem, np. `e-book.[U+200B]`, bo inaczej nie byłoby go widać. Hasło i twórca są zapisywane bez znaków kontrolnych i niewidocznych. Skrypt nie poprawia samych rekordów.
 
+### Wskaźniki
+
+Błąd `błędny wskaźnik` (na razie **tylko TSV**): wartość pierwszego albo drugiego wskaźnika pola danych spoza dopuszczalnych w MARC 21 (np. `245 1x`, `500 1#` – wskaźnik nieokreślony musi być spacją) albo pole bez wskaźników. W szczegółach: który wskaźnik, jaka wartość i jakie są dozwolone, np. `ind1 '3' (dozwolone: #012)`.
+
+Dopuszczalne wartości są w tabeli `%WSKAZNIKI`, wygenerowanej z zestawień pól Library of Congress ([BIB](https://www.loc.gov/marc/bibliographic/ecbdlist.html), [AUT](https://www.loc.gov/marc/authority/ecadlist.html)) bez wartości i pól wycofanych (`[OBSOLETE]`). Nie są sprawdzane pola kontrolne, pola z cyfrą 9, pola spoza tabeli (zgłasza je `tag spoza MARC`) ani pola, których wskaźniki zależą od pola powiązanego (880). Po aktualizacji formatu tabelę odświeża:
+
+```sh
+narzedzia/wskazniki-loc.pl > /tmp/wskazniki.txt   # i podmienić zawartość %WSKAZNIKI
+```
+
 Nową kontrolę dodaje się jako funkcję wpisaną na listę `%KONTROLE`. Jeśli jej błędy mają trafiać do bazy, nazwę trzeba też dopisać do `%INFO_BAZY` i do aplikacji.
 
 ## Pliki wynikowe
