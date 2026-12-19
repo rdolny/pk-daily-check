@@ -37,8 +37,10 @@ is $lista->[6][1], "  \x1FaUwaga\x1Fbdruga", 'wskaźniki i podpola';
     is $l->[2][1], $f008, '008: ^ na końcu zamienione na spacje';
     my $d = { %w, tag => '008', code => '_', info => 'długość 008' };
     is $v->sprawdz( $d, $iso )->{stan}, 'naprawiony', 'długość 008 poprawna (40 ze spacjami na końcu)';
-    ( my $zly = $iso ) =~ s/spa\^\^/spa^^^/;
-    is $v->sprawdz( $d, $zly )->{stan}, 'jest', 'długość 008 nadal 41';
+    ( my $eksp = $iso ) =~ s/spa\^\^/spa^^^/;
+    is $v->sprawdz( $d, $eksp )->{stan}, 'naprawiony', 'długość 008: 41 ze spacją na końcu poprawne';
+    ( my $zly = $iso ) =~ s/spa\^\^/spa^^^^/;
+    is $v->sprawdz( $d, $zly )->{stan}, 'jest', 'długość 008 nadal 42';
 }
 
 my $r = $v->sprawdz( { %w, tag => '551', code => '_', info => 'tag spoza MARC' }, isoalma('551  7 _aPolska') );

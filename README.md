@@ -71,6 +71,8 @@ Skrypt nie zamyka wpisów, jeśli przebieg jest niepełny (`--limit`, `--plik`),
 | pozostałe: `a0…`, `b0…` | 40 znaków | wszystkie oprócz wskaźników | tylko z `--a0b0` |
 | pozostałe: `a0…`, `b0…` | inna długość | tylko pola 100 i 700 (oraz `długość 008`) | tylko z `--a0b0`; `długość 008` nigdy |
 
+Pole 008 o długości 41 ze spacją na końcu jest traktowane jak poprawne: tę spację dokłada eksport data.bn.org.pl, w Almie (isoalma) rekord ma 40 znaków.
+
 Bez `--a0b0` błędy rekordów `a0`/`b0` mają w TSV stan `tylko TSV`. Inne identyfikatory (np. `b2…`) są sprawdzane jak `a0`/`b0` i zgłaszane jako `nietypowy identyfikator`. Rekordów `a0`/`b0` jest w zrzutach wielokrotnie więcej niż `a1`/`b1` (w grudniu 2026: 1,7 mln AUT i 14,2 mln BIB wobec 1,1 i 2,5 mln), więc przebieg BIB trwa dłużej, a pliki `*-lista*.tsv` są większe.
 
 Weryfikacja w aplikacji zamienia `^` na końcu etykiety i pól kontrolnych z isoalma na spacje (tak isoalma zapisuje końcowe spacje, np. w 008).

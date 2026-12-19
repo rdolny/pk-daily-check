@@ -444,9 +444,15 @@ sub k_znaki ($r) {
     return @b;
 }
 
+# Eksport data.bn.org.pl dokłada w części rekordów spację na końcu 008,
+# której w Almie nie ma: 41 znaków ze spacją na końcu to poprawne 008
+sub f008_ok ($f008) {
+    return length($f008) == 40 || length($f008) == 41 && $f008 =~ / \z/;
+}
+
 sub k_dlugosc_008 ($r) {
     my $dl = length $r->{f008};
-    return () if $dl == 40;
+    return () if f008_ok( $r->{f008} );
     return [ '008', '_', 'długość 008', "$dl >>$r->{f008}<<" ];
 }
 
@@ -736,7 +742,7 @@ sub rekord ( $typ, $etykieta, $lista, $problemy, $moze_zly = 0 ) {
     # wszystkimi przy 008 o długości 40, inaczej tylko pola 100 i 700; ich
     # błędy trafiają do bazy dopiero z opcją --a0b0.
     $r->{bn}      = $id =~ /^[ab]1/ ? 1 : 0;
-    $r->{zakres}  = $r->{bn} || length( $r->{f008} ) == 40 ? 'wszystkie' : 'osoby';
+    $r->{zakres}  = $r->{bn} || f008_ok( $r->{f008} ) ? 'wszystkie' : 'osoby';
     $r->{tworca} = tworca($r);
     return $r;
 }

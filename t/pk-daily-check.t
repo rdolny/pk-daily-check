@@ -95,6 +95,12 @@ is_deeply flagi( surowy( [ '001', 'a0000000000001' ], [ '008', 'x' ], [ '100', '
       ['700 brak wymaganego podpola 0'], 'z --a0b0 błędy b0 do bazy';
 }
 is_deeply flagi( bib( [ '001', 'b2000000000001' ] ) ), ['001 nietypowy identyfikator 1'], 'b2: nietypowy identyfikator';
+is_deeply flagi( bib( [ '008', "$F008 " ] ) ), [], '008: 41 znaków ze spacją na końcu (eksport) poprawne';
+is_deeply flagi( bib( [ '008', "${F008}x" ] ) ), ['008 długość 008 0'], '008: 41 znaków z innym znakiem na końcu';
+is_deeply flagi( bib( [ '008', "$F008  " ] ) ), ['008 długość 008 0'], '008: 42 znaki ze spacjami na końcu';
+is_deeply flagi( bib( [ '001', 'b0000000000001' ], [ '008', "$F008 " ], [ '650', '99$aX' ], [ '500', '  $a$x' ] ) ),
+  ['500 pole bez alfanumerycznych 1'], 'b0 z 008 41 ze spacją: pełne kontrole';
+
 {
     my $r = main::czytaj_rekord( bib(), 'BIB' );
     is $r->{tworca},     'KR U',          'twórca z 040$c bez części po ukośniku';
