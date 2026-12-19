@@ -95,6 +95,18 @@ $t->get_ok('/zgloszenia/triage')->status_is(200)->element_count_is( 'article.wpi
   ->element_exists('a[href="/zgloszenia/wybrane"]');
 
 # Akcje
+# Triage: oznaczenie jako zgłoszony (wpis wybrany i z datą zgłoszenia)
+$t->get_ok('/zgloszenia/triage?limit=20')->element_exists('#akcje button[name=akcja][value=zglos]')
+  ->text_is( '#akcje button[name=akcja][value=zglos]' => 'Oznacz zaznaczone jako zgłoszone' )
+  ->element_exists('button[name=wiersz][value="3:zglos"]');
+{
+    my $csrf = $t->tx->res->dom->at('#akcje input[name=csrf_token]')->val;
+    $t->post_ok( '/zgloszenia/akcja' => form => { wiersz => '3:zglos', csrf_token => $csrf } )->status_is(302);
+    my ( $lock, $req ) = $dbn->selectrow_array('SELECT lockbor, reqdate FROM dbn WHERE id = 3');
+    ok $lock && $req, 'zgłoszony z triage: lockbor i reqdate';
+    $dbn->do('UPDATE dbn SET lockbor = NULL, reqdate = NULL WHERE id = 3');
+    $t->get_ok('/zgloszenia/triage?wyczysc=1');
+}
 $t->get_ok('/zgloszenia/triage');
 $csrf = $t->tx->res->dom->at('#akcje input[name=csrf_token]')->val;
 $t->post_ok( '/zgloszenia/akcja' => form => { akcja => 'wybierz', id => [ 1, 2 ] } )->status_is(302);

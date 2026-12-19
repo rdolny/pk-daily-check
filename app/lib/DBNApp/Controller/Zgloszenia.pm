@@ -4,9 +4,10 @@ use DBNApp::Model::Zgloszenia;
 
 my @LIMITY = ( 1, 5, 10, 20, 50, 100 );
 
-# Przyciski dostępne w danej zakładce: [ akcja, etykieta ]
+# Przyciski dostępne w danej zakładce: [ akcja, etykieta, etykieta u góry
+# listy (domyślnie: etykieta + „zaznaczone”) ]
 my %AKCJE_STANU = (
-    triage    => [ [ wybierz => 'Wybierz' ], [ usun => 'Usuń' ] ],
+    triage    => [ [ wybierz => 'Wybierz' ], [ zglos => 'Oznacz jako zgłoszony', 'Oznacz zaznaczone jako zgłoszone' ], [ usun => 'Usuń' ] ],
     wybrane   => [ [ zgloszone => 'Zgłoszone' ], [ pomijaj => 'Pomijaj' ], [ zrobione => 'Zrobione' ], [ zwroc => 'Zwróć' ], [ usun => 'Usuń' ] ],
     zgloszone => [ [ zrobione => 'Zrobione' ], [ pomijaj => 'Pomijaj' ], [ wyczysc => 'Cofnij do wybranych' ], [ zwroc => 'Zwróć' ] ],
     pomijane  => [ [ wyczysc => 'Cofnij do wybranych' ], [ zwroc => 'Zwróć' ] ],

@@ -80,7 +80,7 @@
     <label><input type="checkbox" id="zaznacz-wszystkie"> zaznacz wszystkie</label>
     % for my $ak (@$akcje) {
       <button type="submit" name="akcja" value="<%= $ak->[0] %>"
-        <%== $ak->[0] eq 'usun' ? 'data-potwierdz="Usunąć zaznaczone wpisy z bazy?"' : '' %>><%= $ak->[1] %> zaznaczone</button>
+        <%== $ak->[0] eq 'usun' ? 'data-potwierdz="Usunąć zaznaczone wpisy z bazy?"' : '' %>><%= $ak->[2] // "$ak->[1] zaznaczone" %></button>
     % }
     % if ($stan =~ /^(triage|wybrane|zgloszone)$/) {
       <button type="submit" formaction="<%= url_for('mail_zbiorczy') %>">Mail zbiorczy z zaznaczonych</button>
