@@ -13,9 +13,9 @@
   </label>
   <label>Błąd
     <select name="info">
-      <option value="">wszystkie</option>
+      <option value="">wszystkie (triage/wszystkie wpisy)</option>
       % for my $t (@$typy) {
-        <option value="<%= $t->{info} %>" <%= $wybrane_info->{$t->{info}} ? 'selected' : '' %>><%= $t->{info} %> (<%= $t->{ile} %>)</option>
+        <option value="<%= $t->{info} %>" <%= $wybrane_info->{$t->{info}} ? 'selected' : '' %>><%= $t->{info} %> (<%= liczba($t->{triage} // 0) %>/<%= liczba($t->{ile}) %>)</option>
       % }
     </select>
   </label>

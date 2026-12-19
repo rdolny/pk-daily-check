@@ -54,6 +54,11 @@ $t->post_ok( '/login' => form => { login => 'jan', haslo => 'tajne', csrf_token 
 # Lista
 $t->get_ok('/zgloszenia/triage?limit=20')->status_is(200)->content_like(qr/Jan Kowalski/)->text_like( '.licznik' => qr/3/ )
   ->element_count_is( 'article.wpis', 3 )->content_like(qr/\$a Kowalski, Jan \$d 1900-1980/);
+$t->text_is( 'select[name=info] option[value="dolar w podpolu"]' => 'dolar w podpolu (1/1)', 'błąd: triage/wszystkie' );
+$dbn->do(q{UPDATE dbn SET skipdate='2026-12-18' WHERE info='dolar w podpolu'});
+$t->get_ok('/zgloszenia/triage?limit=20')
+  ->text_is( 'select[name=info] option[value="dolar w podpolu"]' => 'dolar w podpolu (0/1)', 'pominięty: poza triage, w sumie' );
+$dbn->do(q{UPDATE dbn SET skipdate=NULL WHERE info='dolar w podpolu'});
 $t->get_ok(q{/zgloszenia/triage?mail=1&info=wielokrotne+niepowtarzalne})->status_is(200)
   ->element_exists(q{details.mail[open]})
   ->text_is( q{details.mail p span.kopiuj} => q{b.systemowy@bn.org.pl} )

@@ -82,12 +82,13 @@ sub liczniki ( $self, $operator ) {
     return \%l;
 }
 
-# Typy błędów obecne w bazie, z liczbą otwartych wpisów
+# Typy błędów obecne w bazie: liczba wpisów w triage i wszystkich (każdy stan)
 sub typy_bledow ($self) {
     return $self->dbh->selectall_arrayref( '
-        SELECT  info, COUNT(*) AS ile
+        SELECT  info,
+                SUM(lockbor IS NULL AND donedate IS NULL AND skipdate IS NULL) AS triage,
+                COUNT(*) AS ile
         FROM    dbn
-        WHERE   donedate IS NULL AND skipdate IS NULL
         GROUP BY info
         ORDER BY info
     ', { Slice => {} } );
