@@ -55,6 +55,10 @@ sub parsuj ( $self, $tekst, $typ = 'BIB' ) {
     }
     die "Brak etykiety rekordu (LDR)\n" unless defined $ldr;
 
+    # Końcowe spacje etykiety i pól kontrolnych isoalma zapisuje jako ^
+    $ldr =~ s/(\^+)\z/' ' x length $1/e;
+    $_->[1] =~ s/(\^+)\z/' ' x length $1/e for grep { $_->[0] =~ /^00/ } @lista;
+
     my %p = map { $_->[0] => $_ } grep { $_->[0] =~ /^00[19]$/ } @lista;
     if ( $typ eq 'AUT' ) {
         # W isoalma 001 to MMS, identyfikator BN jest tylko w 035 "(PL)a...";

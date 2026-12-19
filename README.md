@@ -28,6 +28,7 @@ prove t/                          # testy
 | `--od-roku RRRR` | do bazy tylko lata wydania od RRRR (2026) |
 | `--karencja N` | nie dodaje błędów z rekordów z ostatnich N dni (15) |
 | `--wymus-zamkniecie` | zamyka naprawione wpisy mimo blokady |
+| `--a0b0` | błędy rekordów spoza BN (`a0`, `b0`) także do bazy; bez tej opcji tylko TSV |
 
 **Bez `--baza` skrypt tylko czyta bazę i niczego w niej nie zmienia.** Błędy, które zostałyby dodane, mają w pliku `*-bledy.tsv` stan `nowy`. Nie można uruchomić dwóch przebiegów naraz (blokada `kontrola/.lock`).
 
@@ -54,13 +55,25 @@ W porównaniu z `pk-daily.pl`:
 
 - nowy błąd `dolar w podpolu` trafia do bazy; musi być na liście `info` w aplikacji obsługującej zgłoszenia;
 - nowe błędy znaków (`błędne kodowanie znaków`, `znak kontrolny`, `znak niewidoczny`, `nietypowa spacja`) także trafiają do bazy i muszą być na tej liście; opis niżej;
-- pola 100 i 700 oraz pola puste są sprawdzane także w rekordach z polem 008 o złej długości;
+- rekordy BN (`a1`, `b1`) są sprawdzane wszystkimi kontrolami także przy polu 008 o złej długości, a sam błąd `długość 008` trafia do bazy; rekordy spoza BN (`a0`, `b0`) – zob. „Zakres rekordów”;
 - rok wydania jest odczytywany z 008 dla wszystkich typów dat, a jeśli 008 nie budzi zastrzeżeń, także z 260 $c;
 - z opcją `--baza` otwarte wpisy, których błędu nie ma już w danych, dostają `donedate`. Wpisy pomijane (`skipdate`) pozostają bez zmian.
 
 Rekordy, których data utworzenia (pole 008) przypada na ostatnie 15 dni (`--karencja`), łącznie z dniem bieżącym, nie dostają nowych wpisów w bazie; ich błędy mają w TSV stan `karencja`.
 
 Skrypt nie zamyka wpisów, jeśli przebieg jest niepełny (`--limit`, `--plik`), nie ma wcześniejszego przebiegu do porównania, rekordów jest o ponad 5% mniej niż poprzednio albo do zamknięcia byłoby ponad 20% otwartych wpisów (ten warunek działa od 50 otwartych wpisów). `--wymus-zamkniecie` znosi trzy ostatnie ograniczenia.
+
+### Zakres rekordów
+
+| Rekordy | Pole 008 | Kontrole | Do bazy |
+|---|---|---|---|
+| BN: `a1…`, `b1…` | dowolne | wszystkie; zła długość 008 to błąd `długość 008` | tak |
+| pozostałe: `a0…`, `b0…` | 40 znaków | wszystkie oprócz wskaźników | tylko z `--a0b0` |
+| pozostałe: `a0…`, `b0…` | inna długość | tylko pola 100 i 700 (oraz `długość 008`) | tylko z `--a0b0`; `długość 008` nigdy |
+
+Bez `--a0b0` błędy rekordów `a0`/`b0` mają w TSV stan `tylko TSV`. Inne identyfikatory (np. `b2…`) są sprawdzane jak `a0`/`b0` i zgłaszane jako `nietypowy identyfikator`. Rekordów `a0`/`b0` jest w zrzutach wielokrotnie więcej niż `a1`/`b1` (w grudniu 2026: 1,7 mln AUT i 14,2 mln BIB wobec 1,1 i 2,5 mln), więc przebieg BIB trwa dłużej, a pliki `*-lista*.tsv` są większe.
+
+Weryfikacja w aplikacji zamienia `^` na końcu etykiety i pól kontrolnych z isoalma na spacje (tak isoalma zapisuje końcowe spacje, np. w 008).
 
 ### Niewłaściwe znaki
 
@@ -77,7 +90,7 @@ W `*-bledy.tsv` i w XML zapisanym w bazie przy tych błędach niewłaściwy znak
 
 ### Wskaźniki
 
-Błąd `błędny wskaźnik` (na razie **tylko TSV**): wartość pierwszego albo drugiego wskaźnika pola danych spoza dopuszczalnych w MARC 21 (np. `245 1x`, `500 1#` – wskaźnik nieokreślony musi być spacją) albo pole bez wskaźników. W szczegółach: który wskaźnik, jaka wartość i jakie są dozwolone, np. `ind1 '3' (dozwolone: #012)`.
+Błąd `błędny wskaźnik` (na razie **tylko TSV**, tylko rekordy BN `a1`/`b1` – w rekordach `b0` byłoby ok. 6,6 mln błędów, głównie drugi wskaźnik `#` i `9` w 6XX): wartość pierwszego albo drugiego wskaźnika pola danych spoza dopuszczalnych w MARC 21 (np. `245 1x`, `500 1#` – wskaźnik nieokreślony musi być spacją) albo pole bez wskaźników. W szczegółach: który wskaźnik, jaka wartość i jakie są dozwolone, np. `ind1 '3' (dozwolone: #012)`.
 
 Dopuszczalne wartości są w tabeli `%WSKAZNIKI`, wygenerowanej z zestawień pól Library of Congress ([BIB](https://www.loc.gov/marc/bibliographic/ecbdlist.html), [AUT](https://www.loc.gov/marc/authority/ecadlist.html)) bez wartości i pól wycofanych (`[OBSOLETE]`). Nie są sprawdzane pola kontrolne, pola z cyfrą 9, pola spoza tabeli (zgłasza je `tag spoza MARC`) ani pola, których wskaźniki zależą od pola powiązanego (880). Po aktualizacji formatu tabelę odświeża:
 

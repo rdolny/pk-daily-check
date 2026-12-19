@@ -1,0 +1,19 @@
+Temat: niepoprawna długość pola 008
+% my ($f008) = map { substr $_, 4 } $pole->('008');
+% $f008 //= '';
+% my $dl = length $f008;
+
+Dzień dobry,
+
+<%= $w_rekordzie %> pole 008 ma <%= $dl %> <%= $dl == 1 ? 'znak' : $dl % 10 >= 2 && $dl % 10 <= 4 && ($dl % 100 < 10 || $dl % 100 >= 20) ? 'znaki' : 'znaków' %> zamiast 40 (zawartość między znakami » i «, spacje są ważne):
+»<%= $f008 %>«
+% if ($dl > 40) {
+Nadmiarowe znaki: »<%= substr $f008, 40 %>« (od pozycji 40).
+% }
+
+---
+Pole 008 musi mieć dokładnie 40 pozycji (00–39); przy innej długości dane z dalszych pozycji (np. język, źródło katalogowania) są odczytywane z niewłaściwych miejsc.
+
+Proszę o korektę.
+
+<%= $podpis %>

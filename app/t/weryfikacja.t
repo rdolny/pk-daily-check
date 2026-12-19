@@ -29,6 +29,18 @@ is $lista->[0][1], 'b1000000000001',   '001 i 009 zamienione jak w zrzucie';
 is $lista->[3][1], '9912345678905606', '009 to MMS';
 is $lista->[6][1], "  \x1FaUwaga\x1Fbdruga", 'wskaźniki i podpola';
 
+# Końcowe spacje w polach kontrolnych isoalma zapisuje jako ^
+{
+    my $f008 = '090529q2006    sp           |000 0 spa  ';
+    ( my $iso = isoalma() ) =~ s/^008 {5}.*?\r$/"008     " . ( $f008 =~ s{ +\z}{ '^' x length $& }er ) . "\r"/me;
+    my ( undef, $l ) = $v->parsuj($iso);
+    is $l->[2][1], $f008, '008: ^ na końcu zamienione na spacje';
+    my $d = { %w, tag => '008', code => '_', info => 'długość 008' };
+    is $v->sprawdz( $d, $iso )->{stan}, 'naprawiony', 'długość 008 poprawna (40 ze spacjami na końcu)';
+    ( my $zly = $iso ) =~ s/spa\^\^/spa^^^/;
+    is $v->sprawdz( $d, $zly )->{stan}, 'jest', 'długość 008 nadal 41';
+}
+
 my $r = $v->sprawdz( { %w, tag => '551', code => '_', info => 'tag spoza MARC' }, isoalma('551  7 _aPolska') );
 is $r->{stan}, 'jest', 'błąd nadal występuje';
 like $r->{rekord}, qr/^551  7 \$a Polska$/m, 'aktualny rekord jako tekst';

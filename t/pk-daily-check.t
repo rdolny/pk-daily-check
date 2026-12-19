@@ -68,8 +68,33 @@ is_deeply bledy( bib() ), [], 'poprawny BIB';
 aut100('$aKowalski, Jan$d(1920-2005)');
 
 # Zakres i dane rekordu
-is main::czytaj_rekord( bib( [ '001', 'b0000000000001' ] ), 'BIB' ), undef,
-  'rekord b0 jest poza zakresem';
+is main::czytaj_rekord( bib( [ '001', 'x0000000000001' ] ), 'BIB' ), undef,
+  'rekord spoza a/b jest poza zakresem';
+
+# Zakres kontroli: a1/b1 zawsze wszystkimi; a0/b0 wszystkimi przy 008 o
+# długości 40, inaczej tylko 100 i 700; błędy a0/b0 tylko do TSV bez --a0b0
+sub flagi ( $surowy, $typ = 'BIB' ) {
+    return [ sort map { "$_->[1] $_->[3] $_->[5]" } main::sprawdz( main::czytaj_rekord( $surowy, $typ ) ) ];
+}
+is_deeply flagi( bib( [ '008', '200101s2020' ], [ '650', '99$aX' ], [ '700', '1 $bII' ] ) ),
+  [ '008 długość 008 0', '650 błędny wskaźnik 1', '700 brak wymaganego podpola 0' ],
+  'b1 ze złą 008: wszystkie kontrole, długość 008 do bazy';
+is_deeply flagi( bib( [ '001', 'b0000000000001' ], [ '650', '99$aX' ], [ '700', '1 $bII' ] ) ),
+  [ '700 brak wymaganego podpola 1' ],
+  'b0 z poprawną 008: wszystkie kontrole oprócz wskaźników, tylko TSV';
+is_deeply flagi( bib( [ '001', 'b0000000000001' ], [ '008', '200101s2020' ], [ '650', '99$aX' ], [ '500', '  $a$x' ],
+        [ '700', '1 $bII' ] ) ),
+  [ '008 długość 008 1', '700 brak wymaganego podpola 1' ],
+  'b0 ze złą 008: tylko 100 i 700 (i długość 008), tylko TSV';
+is_deeply flagi( surowy( [ '001', 'a0000000000001' ], [ '008', 'x' ], [ '100', '1 $aKowalski (1920)' ], [ '400', '9 $aX' ] ), 'AUT' ),
+  [ '008 długość 008 1', '100 cyfry w 100$a 1' ],
+  'a0 ze złą 008: tylko 100';
+{
+    local $main::opcje{a0b0} = 1;
+    is_deeply flagi( bib( [ '001', 'b0000000000001' ], [ '700', '1 $bII' ] ) ),
+      ['700 brak wymaganego podpola 0'], 'z --a0b0 błędy b0 do bazy';
+}
+is_deeply flagi( bib( [ '001', 'b2000000000001' ] ) ), ['001 nietypowy identyfikator 1'], 'b2: nietypowy identyfikator';
 {
     my $r = main::czytaj_rekord( bib(), 'BIB' );
     is $r->{tworca},     'KR U',          'twórca z 040$c bez części po ukośniku';

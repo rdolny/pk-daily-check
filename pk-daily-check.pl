@@ -281,6 +281,12 @@ my %KONTROLE = (
     ],
 );
 
+# Rekordy spoza BN (a0, b0) z 008 o złej długości: tylko pola 100 i 700
+my %KONTROLE_OSOBY = (
+    AUT => [ \&k_struktura, \&k_identyfikator, \&k_dlugosc_008, \&k_aut_100 ],
+    BIB => [ \&k_struktura, \&k_identyfikator, \&k_dlugosc_008, \&k_bib_osoby ],
+);
+
 # Tylko wpisy z tymi informacjami skrypt może sam zamknąć (donedate)
 my %INFO_BAZY = (
     AUT => {
@@ -297,6 +303,7 @@ my %INFO_BAZY = (
             'cyfry w 100$c',
             'brak cyfr w 100$d',
             'urodzony po śmierci',
+            'długość 008',
         )
     },
     BIB => {
@@ -313,6 +320,7 @@ my %INFO_BAZY = (
             'brak wymaganego podpola',
             'wielokrotne podpole',
             'utworzony przed rokiem wydania',
+            'długość 008',
         )
     },
 );
@@ -322,7 +330,7 @@ sub k_struktura ($r) {
 }
 
 sub k_identyfikator ($r) {
-    return () if $r->{f001} =~ /^$r->{litera}1[0-9]+\z/;
+    return () if $r->{f001} =~ /^(?:$r->{litera})[01][0-9]+\z/;
     return [ '001', '_', 'nietypowy identyfikator', ">>$r->{f001}<<", 1 ];
 }
 
@@ -349,6 +357,7 @@ sub k_tagi ($r) {
 }
 
 sub k_wskazniki ($r) {
+    return () unless $r->{bn};    # rekordy spoza BN: miliony błędów 6XX, pomijane
     my $tab = $WSKAZNIKI{ $r->{typ} };
     my @b;
     for my $p ( @{ $r->{lista} } ) {
@@ -438,7 +447,7 @@ sub k_znaki ($r) {
 sub k_dlugosc_008 ($r) {
     my $dl = length $r->{f008};
     return () if $dl == 40;
-    return [ '008', '_', 'długość 008', "$dl >>$r->{f008}<<", 1 ];
+    return [ '008', '_', 'długość 008', "$dl >>$r->{f008}<<" ];
 }
 
 sub k_aut_100 ($r) {
@@ -625,7 +634,7 @@ sub czytaj_rekord ( $surowy, $typ ) {
     if ( $kat < 0 || $kat % 12 || $baza > $dl ) {
 
         # Bez katalogu nie znamy tagów; identyfikator jest pierwszym polem
-        my ($id) = $surowy =~ /\x1E([ab]1[0-9]+)\x1E/;
+        my ($id) = $surowy =~ /\x1E([ab][0-9]+)\x1E/;
         return undef unless defined $id;
         my $r =
           rekord( $typ, '', [ [ '001', $id ] ], ['nieczytelny katalog'] );
@@ -640,7 +649,7 @@ sub czytaj_rekord ( $surowy, $typ ) {
         last unless "$kat[$i+1]$kat[$i+2]" =~ /^[0-9]{9}$/;
         last if $baza + $kat[ $i + 2 ] + 2 > $dl;
         return undef
-          if substr( $surowy, $baza + $kat[ $i + 2 ], 2 ) !~ /^[ab]1/;
+          if substr( $surowy, $baza + $kat[ $i + 2 ], 2 ) !~ /^[ab][0-9]/;
         last;
     }
 
@@ -672,7 +681,7 @@ sub czytaj_rekord ( $surowy, $typ ) {
         }
         else {
             push @problemy, 'liczba pól niezgodna z katalogiem';
-            my ($id) = ( $tresc[0] // '' ) =~ /^([ab]1[0-9]+)$/;
+            my ($id) = ( $tresc[0] // '' ) =~ /^([ab][0-9]+)$/;
             return undef unless defined $id;
             @lista = ( [ '001', $id ] );
         }
@@ -703,7 +712,7 @@ sub rekord ( $typ, $etykieta, $lista, $problemy, $moze_zly = 0 ) {
     my %pola;
     push @{ $pola{ $_->[0] } }, $_ for @$lista;
     my $f001 = exists $pola{'001'} ? $pola{'001'}[0][1] : '';
-    return undef unless $f001 =~ /^[ab]1/;
+    return undef unless $f001 =~ /^[ab][0-9]/;
     my $id = $f001 =~ s/\s+\z//r;    # zdarza się znak nowej linii na końcu
 
     my $r = {
@@ -722,6 +731,12 @@ sub rekord ( $typ, $etykieta, $lista, $problemy, $moze_zly = 0 ) {
     }
     $r->{f009} =~ s/^\s+|\s+\z//g;
     $r->{enter}  = $r->{f008} =~ /^([0-9]{6})/ ? $1 : 'RRMMDD';
+
+    # Rekordy BN (a1, b1) zawsze wszystkimi kontrolami. Pozostałe (a0, b0)
+    # wszystkimi przy 008 o długości 40, inaczej tylko pola 100 i 700; ich
+    # błędy trafiają do bazy dopiero z opcją --a0b0.
+    $r->{bn}      = $id =~ /^[ab]1/ ? 1 : 0;
+    $r->{zakres}  = $r->{bn} || length( $r->{f008} ) == 40 ? 'wszystkie' : 'osoby';
     $r->{tworca} = tworca($r);
     return $r;
 }
@@ -794,12 +809,14 @@ sub xml_tekst ($t) {
 
 sub sprawdz ($r) {
     my ( @b, %bylo );
-    for my $kontrola ( @{ $KONTROLE{ $r->{typ} } } ) {
+    my $kontrole = ( $r->{zakres} // 'wszystkie' ) eq 'osoby' ? \%KONTROLE_OSOBY : \%KONTROLE;
+    my $tylko_tsv = $r->{niepewny} || !( $r->{bn} // 1 ) && !$opcje{a0b0};
+    for my $kontrola ( @{ $kontrole->{ $r->{typ} } } ) {
         for my $b ( $kontrola->($r) ) {
             my $klucz = klucz( $r->{id}, @$b[ 0 .. 2 ] );
             next if $b->[2] ne 'uszkodzony rekord' && $bylo{$klucz}++;
             push @b,
-              [ $klucz, @$b[ 0 .. 3 ], $b->[4] || $r->{niepewny} ? 1 : 0 ];
+              [ $klucz, @$b[ 0 .. 3 ], $b->[4] || $tylko_tsv ? 1 : 0 ];
         }
     }
     return @b;
@@ -1294,6 +1311,7 @@ Użycie: pk-daily-check.pl [opcje]
   --od-roku RRRR       do bazy tylko lata wydania od RRRR (2026)
   --karencja N         nie dodaje błędów z rekordów z ostatnich N dni (15)
   --wymus-zamkniecie   zamyka naprawione wpisy mimo blokady
+  --a0b0               błędy rekordów a0/b0 (spoza BN) także do bazy
 EOF
 
 sub main () {
@@ -1301,7 +1319,7 @@ sub main () {
     $start = time;
     GetOptions( \%opcje, 'baza', 'typ=s', 'local', 'plik=s', 'limit=i',
         'procesy=i', 'roznica=i', 'od-roku=i', 'karencja=i',
-        'wymus-zamkniecie', 'help' )
+        'wymus-zamkniecie', 'a0b0', 'help' )
       && !@ARGV
       or die $UZYCIE;
     if ( $opcje{help} ) { print $UZYCIE; return }
