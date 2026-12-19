@@ -11,6 +11,14 @@ Dzień dobry,
 Nadmiarowe znaki: »<%= substr $f008, 40 %>« (od pozycji 40).
 % }
 
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Pole 008 musi mieć dokładnie 40 pozycji (00–39); przy innej długości dane z dalszych pozycji (np. język, źródło katalogowania) są odczytywane z niewłaściwych miejsc.
 

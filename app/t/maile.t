@@ -24,6 +24,9 @@ for my $info ( sort keys %typy ) {
     ok -f path( $m->katalog, $m->plik($info) . '.txt' ), "szablon dla: $info";
     unlike $m->przygotuj( { bnid => 'b1', haslo => 'T', tag => '245', code => 'a', info => $info, enter => '261201' }, "245 10 \$a T", 'X' )->{tresc} // '',
       qr/^---/m, "bez separatora w mailu pojedynczym: $info";
+    like $m->przygotuj( { bnid => 'b1', haslo => 'T', tag => '245', code => 'a', info => $info, enter => '261201' },
+        "040    \$a WA N \$c WA N\n245 10 \$a T", 'X' )->{tresc} // '',
+      qr/\n\nPole 040 rekordu:\n040    \$a WA N \$c WA N\n\n/, "pole 040 pod polami z błędem: $info";
 }
 
 my $rekord = join "\n",
@@ -44,6 +47,11 @@ ok $r->{wlasny}, 'własny szablon';
 is $r->{do}, 'b.systemowy@bn.org.pl', 'adresat';
 my ($body) = $r->{mailto} =~ /&body=(.*)/;
 is decode( 'UTF-8', url_unescape($body) ), $r->{tresc}, 'mailto z treścią w UTF-8';
+
+unlike $r->{tresc}, qr/Pole 040/, 'bez 040, gdy rekord go nie ma';
+$r = $m->przygotuj( { %$w, tag => '040', code => 'b', info => 'nietypowa spacja' }, "040    \$a WA N \$b pol[U+00A0]\n245 10 \$a T", 'X' );
+unlike $r->{tresc}, qr/Pole 040 rekordu/, 'błąd w 040: pole wypisane raz, jako pole z błędem';
+like $r->{tresc}, qr/^040    \$a WA N \$b pol\[U\+00A0\]$/m, 'błąd w 040: pole z błędem';
 
 $r = $m->przygotuj( { %$w, tag => '700', code => 'd', info => 'wielokrotne podpole' }, $rekord, 'X' );
 like $r->{tresc},   qr/Nowak/,    'pole z powtórzonym podpolem';

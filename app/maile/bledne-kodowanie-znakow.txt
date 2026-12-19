@@ -9,6 +9,14 @@ Dzień dobry,
 % if (@$znaki) {
 (znaki oznaczone w nawiasach: <%= join ', ', @$znaki %>)
 % }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Prawdopodobnie tekst został wklejony lub zaimportowany w innym kodowaniu niż UTF-8.
 

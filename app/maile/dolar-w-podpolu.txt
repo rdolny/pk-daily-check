@@ -24,6 +24,14 @@ Dzień dobry,
 %   }
 % }
 
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Wygląda to na kod podpola wpisany jako zwykły tekst, bez separatora podpola, przez co kolejne podpola zostały zapisane jako część jednego.
 

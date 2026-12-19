@@ -9,6 +9,14 @@ Dzień dobry,
 % if (@$znaki) {
 <%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
 % }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Takie znaki nie są widoczne na ekranie, ale utrudniają wyszukiwanie: słowo z takim znakiem nie zostanie odnalezione.
 

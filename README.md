@@ -201,6 +201,7 @@ Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Wiersz `---` oddziel
 | `$pola` | wiersze pola z błędem, tylko te, których błąd dotyczy |
 | `$pola_xml` | te same pola z podziałem na podpola: `tag`, `ind1`, `ind2`, `podpola` (`code`, `tekst`, `blad` – 1 przy podpolu z błędem); szablon `dolar-w-podpolu.txt` wypisuje je jak MARCXML |
 | `$pole` | funkcja: `$pole->('008')` zwraca wiersze danego pola |
+| `$pola_040` | wiersze pola 040; każdy szablon wypisuje je pod polami z błędem jako „Pole 040 rekordu:” (informacja dla BN, która biblioteka utworzyła rekord). Puste, gdy błąd dotyczy samego 040, i w mailu zbiorczym – tam 040 jest raz przy każdym rekordzie |
 | `$rekord` | cały rekord jako tekst |
 | `$znaki` | niewłaściwe znaki z `$pola`, np. `U+00A0 (twarda spacja)` |
 | `$podpis` | imię i nazwisko zalogowanej osoby |

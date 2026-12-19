@@ -9,6 +9,14 @@ Dzień dobry,
 % if (@$znaki) {
 <%= @$znaki > 1 ? "Znaki" : "Znak" %>: <%= join ', ', @$znaki %>.
 % }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Takie znaki trafiają do rekordu zwykle przy wklejaniu tekstu i mogą zakłócać wyszukiwanie i wymianę danych.
 

@@ -19,6 +19,9 @@ use DBNApp::MARC;
 #                 [ { tag, ind1, ind2, podpola => [ { code, tekst, blad } ] } ];
 #                 blad = 1 przy podpolu, którego dotyczy błąd
 #   $pole         funkcja: $pole->('008') zwraca wiersze danego pola
+#   $pola_040     wiersze pola 040 (źródło katalogowania) do wypisania pod polami
+#                 z błędem; puste, gdy błąd dotyczy 040 i w mailu zbiorczym
+#                 (tam 040 jest raz przy rekordzie: $rekordy->[...]{pola_040})
 #   $rekord       cały rekord jako tekst
 #   $znaki        niewłaściwe znaki w $pola, np. "U+00A0 (twarda spacja)"
 #   $podpis       imię i nazwisko zalogowanej osoby
@@ -26,7 +29,7 @@ use DBNApp::MARC;
 #                 wtedy „w tym rekordzie”, a rekord jest nazwany w nagłówku)
 #
 # Mail zbiorczy (kilka wpisów): szablon _zbiorczy.txt, a w nim
-#   $rekordy      [ { nr, w_rekordzie, aut, bnid, mms, haslo, tworca,
+#   $rekordy      [ { nr, w_rekordzie, aut, bnid, mms, haslo, tworca, pola_040,
 #                     bledy => [ treść bez powitania i podpisu, ... ] } ]
 #   $ile_bledow   liczba wpisów
 #   $tematy       różne tematy maili pojedynczych
@@ -134,6 +137,7 @@ sub przygotuj ( $self, $w, $rekord, $podpis, $zbiorczy = 0 ) {
     my $pole  = sub ($tag) { grep { substr( $_, 0, 3 ) eq $tag } @linie };
     my @pola  = _wiersze_bledu( $info, $w->{code}, $pole->( $w->{tag} // '' ) );
     my @pola_xml = _pola_xml_bledu( $info, $w );
+    my @pola_040 = $zbiorczy || ( $w->{tag} // '' ) eq '040' ? () : $pole->('040');
     my %kody;
     $kody{$_} = 1 for map {/\[U\+([0-9A-F]{4,6})\]/g} @pola;
     my @znaki = map { "U+$_ (" . $self->nazwa_znaku($_) . ')' } sort keys %kody;
@@ -151,6 +155,7 @@ sub przygotuj ( $self, $w, $rekord, $podpis, $zbiorczy = 0 ) {
             pola        => \@pola,
             pola_xml    => \@pola_xml,
             pole        => $pole,
+            pola_040    => \@pola_040,
             rekord      => $rekord,
             znaki       => \@znaki,
             podpis      => $podpis // '',
@@ -161,7 +166,10 @@ sub przygotuj ( $self, $w, $rekord, $podpis, $zbiorczy = 0 ) {
     return { blad => $blad, szablon => $plik->basename } if $blad;
     # Wiersz „---” oddziela część o rekordzie od objaśnienia i prośby; w mailu
     # zbiorczym powtarzające się objaśnienia trafiają raz na koniec
-    $tresc =~ s/^---[ \t]*\n//mg unless $zbiorczy;
+    unless ($zbiorczy) {
+        $tresc =~ s/^---[ \t]*\n//mg;
+        $tresc =~ s/\n{3,}/\n\n/g;
+    }
     return { %{ $self->_mail( $temat, $tresc ) }, szablon => $plik->basename, wlasny => $plik->basename ne '_domyslny.txt' };
 }
 
@@ -210,6 +218,7 @@ sub zbiorczy ( $self, $wpisy, $podpis ) {
                 w_rekordzie => _w_rekordzie($w),
                 aut         => substr( $w->{bnid}, 0, 1 ) eq 'a' ? 1 : 0,
                 ( map { $_ => $w->{$_} } qw( bnid mms haslo tworca ) ),
+                pola_040    => [ grep { substr( $_, 0, 3 ) eq '040' } split /\n/, $tekst // '' ],
                 bledy       => [],
             };
             $rekordy[-1];

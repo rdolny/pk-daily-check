@@ -28,6 +28,7 @@ my $xml1 = <<'XML';
 <record xmlns="http://www.loc.gov/MARC21/slim">
   <leader>00000nam a2200000 i 4500</leader>
   <controlfield tag="001">b0000000000001</controlfield>
+  <datafield tag="040" ind1=" " ind2=" "><subfield code="a">WA N</subfield><subfield code="c">WA N</subfield></datafield>
   <datafield tag="245" ind1="1" ind2="0"><subfield code="a">Tytuł[U+00A0]pierwszy</subfield></datafield>
   <datafield tag="650" ind1=" " ind2="7"><subfield code="a">Historia $x 20 w.</subfield></datafield>
 </record>
@@ -81,6 +82,8 @@ like $tresc, qr/\nW tym rekordzie w polu 245 zamiast zwykłej spacji/, 'treść 
 like $tresc, qr/<subfield code="a">Historia \$x 20 w\.<\/subfield>   <--\n<\/datafield>/, 'dolar w widoku XML';
 like $tresc, qr/Jan Kowalski\n$/, 'podpis na końcu';
 unlike $tresc, qr/tag spoza MARC|^1\. Rekord/m, 'bez wpisu innej osoby i bez numeracji przy jednym rekordzie';
+like $tresc, qr/opisane niżej\.\n\nPole 040 rekordu:\n040    \$a WA N \$c WA N\n\nW tym rekordzie/, '040 raz, pod wstępem';
+is scalar( () = $tresc =~ /^040 /mg ), 1, '040 tylko raz w mailu';
 like $tresc, qr/\(twarda spacja\)\.\nTaki odstęp wygląda jak spacja/, 'niepowtarzające się objaśnienie przy błędzie, w pierwotnym układzie';
 unlike $tresc, qr/^---|Dotyczy/m, 'bez separatora i bez „Dotyczy”';
 
@@ -94,6 +97,8 @@ is $temat, 'nietypowa spacja w treści pola (rekordy: 2)', 'temat: wspólny typ 
 like $tresc, qr/w rekordach poniżej \(2\) wykryto błędy \(2\)/, 'wstęp';
 like $tresc, qr/1\. Rekord bibliograficzny b0000000000002 \(Drugi tytuł\).*2\. Rekord bibliograficzny b0000000000001/s,
   'rekordy w kolejności zaznaczenia';
+like $tresc, qr/2\. Rekord bibliograficzny b0000000000001 \(Tytuł pierwszy\)\n040    \$a WA N \$c WA N\n\n/, '040 pod nagłówkiem rekordu';
+like $tresc, qr/1\. Rekord bibliograficzny b0000000000002 \(Drugi tytuł\)\n\n/, 'rekord bez 040: sam nagłówek';
 like $tresc, qr/U\+00A0 \(twarda spacja\)/, 'nazwy znaków z szablonu';
 is scalar( () = $tresc =~ /Taki odstęp wygląda jak spacja/g ), 1, 'powtarzające się objaśnienie raz';
 like $tresc, qr/Znak: U\+00A0 \(twarda spacja\)\.\n\nTaki odstęp wygląda jak spacja, ale utrudnia wyszukiwanie\.\n\nProszę o zastąpienie go zwykłą spacją\.\n\nJan Kowalski\n$/,

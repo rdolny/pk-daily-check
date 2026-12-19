@@ -12,4 +12,13 @@ Data utworzenia rekordu (008/00-05) znacznie poprzedza datę publikacji (008/07-
 Zapis w 008/00-05 jest też niepoprawny: <%= $mm %> nie może być miesiącem.
 % }
 
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
+
 <%= $podpis %>

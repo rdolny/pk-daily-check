@@ -8,6 +8,14 @@ Dzień dobry,
 % }
 Pole to nie występuje w formacie MARC 21.
 
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Proszę o korektę.
 

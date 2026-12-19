@@ -8,6 +8,13 @@ Dzień dobry,
 
 % if ($n == 1) {
 <%= $rekordy->[0]{w_rekordzie} %> wykryto błędy (<%= $ile_bledow %>), opisane niżej.
+%   if (@{ $rekordy->[0]{pola_040} }) {
+
+Pole 040 rekordu:
+%     for my $l (@{ $rekordy->[0]{pola_040} }) {
+<%= $l %>
+%     }
+%   }
 % } else {
 w rekordach poniżej (<%= $n %>) wykryto błędy (<%= $ile_bledow %>).
 % }
@@ -15,6 +22,9 @@ w rekordach poniżej (<%= $n %>) wykryto błędy (<%= $ile_bledow %>).
 %   if ($n > 1) {
 
 <%= $r->{nr} %>. Rekord <%= $r->{aut} ? "wzorcowy „$r->{haslo}” ($r->{bnid})" : "bibliograficzny $r->{bnid} ($r->{haslo})" %>
+%     for my $l (@{ $r->{pola_040} }) {
+<%= $l %>
+%     }
 %   }
 %   for my $b (@{ $r->{bledy} }) {
 

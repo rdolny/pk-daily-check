@@ -8,6 +8,14 @@ Dzień dobry,
 % }
 choć według formatu MARC 21 powinno być niepowtarzalne.
 
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
 ---
 Proszę o korektę.
 
