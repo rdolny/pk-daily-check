@@ -359,6 +359,21 @@ for my $z005 ( 1, 0 ) {
     is $d, "b13\t200103\tA\n", 'dodane';
 }
 
+# Porównanie ze spakowaną listą
+{
+    my $kat = tempdir( CLEANUP => 1 );
+    open my $f, '>', "$kat/stary" or die $!;
+    print {$f} "b11\t200101\tA\nb12\t200102\tA\n";
+    close $f;
+    system( 'gzip', "$kat/stary" ) == 0 or die 'gzip';
+    open $f, '>', "$kat/nowy" or die $!;
+    print {$f} "b12\t200102\tA\n";
+    close $f;
+    is_deeply main::porownaj( "$kat/stary.gz", map { "$kat/$_" } qw( nowy u w d z ) ),
+      { usuniete => 1, wspolne => 1, dodane => 0, zmienione => 0 }, 'porównanie ze spakowaną listą';
+    is main::liczba_wierszy("$kat/stary.gz"), 2, 'liczba wierszy spakowanej listy';
+}
+
 # Poprzednia lista: także pod starą nazwą TYP-ff158.tsv, bez przebiegów próbnych
 {
     my $kat = tempdir( CLEANUP => 1 );
@@ -382,6 +397,21 @@ for my $z005 ( 1, 0 ) {
       "$kat/2026-12-14/AUT-lista.tsv", 'poprzednia lista';
     is main::poprzednia_lista( 'BIB', '2026-12-16' ),
       "$kat/2026-12-15/BIB-lista.tsv", 'poprzednia lista: najnowsza';
+
+    # Pakowanie list starszych niż tydzień (także przebiegów próbnych)
+    for my $p ( '2026-12-15/BIB-bledy.tsv', '2026-12-15/BIB-lista-common.tsv' ) {
+        open my $f, '>', "$kat/$p" or die $!;
+        print {$f} "x\n";
+    }
+    is main::spakuj_listy( '2026-12-21', 7 ), 4, 'spakowane listy sprzed 14 grudnia';
+    ok -f "$kat/2026-12-13/BIB-ff158.tsv.gz" && !-f "$kat/2026-12-13/BIB-ff158.tsv", 'stara lista spakowana';
+    ok -f "$kat/2026-12-14-proba/BIB-lista.tsv.gz", 'lista próbna spakowana';
+    ok -f "$kat/2026-12-15/BIB-lista.tsv", 'lista z ostatniego tygodnia bez zmian';
+    is main::poprzednia_lista( 'AUT', '2026-12-15' ),
+      "$kat/2026-12-14/AUT-lista.tsv.gz", 'poprzednia lista spakowana';
+    is main::spakuj_listy( '2026-12-23', 7 ), 2, 'później: listy z 15 grudnia';
+    ok -f "$kat/2026-12-15/BIB-bledy.tsv", 'pliki błędów nie są pakowane';
+    is main::spakuj_listy( '2026-12-23', 7 ), 0, 'drugi raz nic';
 }
 
 # Wskaźniki (tabela z zestawień LoC)

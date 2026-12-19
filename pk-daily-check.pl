@@ -1115,7 +1115,7 @@ sub scal ( $cel, @czesci ) {
 # wspólnych, którym zmieniła się data z 008 (zmiana twórcy się nie liczy).
 sub porownaj ( $stary, $nowy, $usuniete, $wspolne, $dodane, $zmienione ) {
     my %ile = ( usuniete => 0, wspolne => 0, dodane => 0, zmienione => 0 );
-    open my $s, '<:raw', $stary    or die "$stary: $!\n";
+    my $s = otworz_liste($stary);
     open my $n, '<:raw', $nowy     or die "$nowy: $!\n";
     open my $u, '>:raw', $usuniete or die "$usuniete: $!\n";
     open my $w, '>:raw', $wspolne  or die "$wspolne: $!\n";
@@ -1165,15 +1165,47 @@ sub porownaj ( $stary, $nowy, $usuniete, $wspolne, $dodane, $zmienione ) {
 # Przebiegi sprzed zmiany nazwy mają plik TYP-ff158.tsv.
 sub poprzednia_lista ( $typ, $dzis ) {
     my %dzien;
-    for my $p ( glob "$KATALOG/*/$typ-ff158.tsv $KATALOG/*/$typ-lista.tsv" ) {
-        $dzien{$1} = $p if $p =~ m{/(\d{4}-\d\d-\d\d)/[^/]+$} && $1 lt $dzis && -s $p;
+    for my $p ( map { ( $_, "$_.gz" ) } "$KATALOG/*/$typ-ff158.tsv", "$KATALOG/*/$typ-lista.tsv" ) {
+        for my $plik ( glob $p ) {
+            next unless $plik =~ m{/(\d{4}-\d\d-\d\d)/[^/]+$} && $1 lt $dzis && -s $plik;
+            $dzien{$1} //= $plik;    # niespakowana ma pierwszeństwo
+        }
     }
     my ($ostatni) = sort { $b cmp $a } keys %dzien;
     return $ostatni ? $dzien{$ostatni} : undef;
 }
 
+# Lista do odczytu; spakowana (.gz) przez gzip -dc
+sub otworz_liste ($plik) {
+    my $f;
+    if ( $plik =~ /\.gz\z/ ) {
+        open $f, '-|', 'gzip', '-dc', $plik or die "$plik: $!\n";
+    }
+    else {
+        open $f, '<:raw', $plik or die "$plik: $!\n";
+    }
+    return $f;
+}
+
+# Pakuje (gzip) listy rekordów w katalogach przebiegów sprzed co najmniej $dni dni
+sub spakuj_listy ( $dzis, $dni = 7 ) {
+    my ( $r, $m, $d ) = split /-/, $dzis;
+    my $granica = strftime( '%Y-%m-%d', 0, 0, 12, $d - $dni, $m - 1, $r - 1900 );
+    my @pliki;
+    for my $kat ( glob "$KATALOG/*" ) {
+        next unless -d $kat && $kat =~ m{/(\d{4}-\d\d-\d\d)(?:-proba)?\z} && $1 le $granica;
+        push @pliki, grep { -f } glob "$kat/*-lista*.tsv $kat/*-ff158.tsv";
+    }
+    return 0 unless @pliki;
+    my $gz = -x '/usr/bin/pigz' ? 'pigz' : 'gzip';
+    for my $p (@pliki) {
+        system( $gz, '-f', $p ) == 0 or warn "$gz $p: kod $?\n";
+    }
+    return scalar @pliki;
+}
+
 sub liczba_wierszy ($plik) {
-    open my $f, '<:raw', $plik or die "$plik: $!\n";
+    my $f = otworz_liste($plik);
     my $n = 0;
     $n++ while <$f>;
     return $n;
@@ -1353,6 +1385,10 @@ sub main () {
     my $blad = $@;
     unlink $do_usuniecia if $do_usuniecia && $$ == $glowny;
     die $blad unless $ok;
+    if ( !$opcje{limit} && !$opcje{plik} ) {
+        my $n = spakuj_listy($dzis);
+        komunikat("Spakowane listy sprzed tygodnia: $n") if $n;
+    }
     komunikat("Gotowe: $kat");
 }
 

@@ -116,6 +116,8 @@ Wyniki trafiają do `kontrola/RRRR-MM-DD/`, a z niepełnych przebiegów do `kont
 
 Twórca to instytucja z pola 040 ($c, a gdy go brak – $a). Daty z 008 mają format RRMMDD.
 
+Po każdym pełnym przebiegu pliki `*-lista*.tsv` (i dawne `*-ff158.tsv`) z katalogów sprzed co najmniej 7 dni, także próbnych, są pakowane gzipem (`pigz`) do `*.tsv.gz`; pliki błędów i naprawionych zostają bez zmian. Do porównania skrypt odczyta też spakowaną listę, gdyby przez tydzień nie było przebiegu. Rozpakowanie: `gzip -dc kontrola/RRRR-MM-DD/BIB-lista.tsv.gz | less`.
+
 Porównywana jest lista z ostatniego wcześniejszego pełnego przebiegu (zwykle wczorajszego); w przebiegach sprzed zmiany nazwy jest to `*-ff158.tsv`. Rekordy są porównywane tylko po id; zmiana samego twórcy nie trafia do `changed`. Wszystkie cztery pliki powstają przy każdym porównaniu, także puste.
 
 ## Na przełomie roku
