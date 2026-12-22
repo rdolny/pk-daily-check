@@ -102,6 +102,16 @@ is $v->sprawdz( { %a, tag => '100', code => 'd', info => 'brak cyfr w 100$d' }, 
   'jest', 'AUT: kontrola tylko dla AUT';
 is $v->sprawdz( { %a, tag => '999', code => '_', info => 'pole bez alfanumerycznych' }, isoalma_aut() )->{stan}, 'niesprawdzalny',
   'AUT: pola lokalne 9XX';
+is_deeply $v->sprawdz( { %a, tag => '024', code => 'a', info => 'powtórzony ORCID' },
+    isoalma_aut( '024 7  _ahttps://orcid.org/0000-0002-1825-0097', '       _2orcid' ) )->{numery}, ['0000-0002-1825-0097'],
+  'powtórzony ORCID: numery do sprawdzenia w pozostałych rekordach';
+is $v->sprawdz( { %a, tag => '024', code => 'a', info => 'powtórzony ORCID' }, isoalma_aut() )->{stan}, 'naprawiony',
+  'powtórzony ORCID: numer usunięty';
+is $v->sprawdz( { %a, tag => '024', code => 'a', info => 'błędny ORCID' }, isoalma_aut( '024 7  _aorcid', '       _2orcid' ) )->{stan},
+  'jest', 'błędny ORCID';
+( my $a0 = isoalma_aut() ) =~ s/\(PL\)a1/(PL)a0/;
+is $v->sprawdz( { %a, bnid => 'a0000000000009', tag => '024', code => 'a', info => 'błędny ORCID' }, $a0 )->{stan}, 'naprawiony',
+  'AUT: rekord a0';
 like $v->sprawdz( { %a, bnid => 'a1000000000008', tag => '100', code => 'a', info => 'cyfry w 100$a' }, isoalma_aut('100 1  _aX') )->{komunikat},
   qr/inny rekord/, 'AUT: inny rekord niż we wpisie';
 like $v->sprawdz( { %a, tag => '100', code => 'a', info => 'cyfry w 100$a' }, "LDR 00000nz  a2200000n  4500\r\n001     98\r\n" )->{komunikat},

@@ -22,6 +22,7 @@ use MARC::Field;
 use MARC::File::XML ( BinaryEncoding => 'utf8', RecordFormat => 'USMARC' );
 use POSIX           qw( strftime );
 use Time::HiRes     qw( time );
+use Unicode::Normalize qw( NFD );
 
 our $KATALOG = '/home/rd/pk-daily-check/kontrola';
 my $ARCHIWUM = '/home/rd/polaczone-katalogi';
@@ -259,6 +260,152 @@ sub moze_zly ($surowy) {
 }
 
 # ----------------------------------------------------------------------------
+# Identyfikatory zewnętrzne
+# ----------------------------------------------------------------------------
+
+# Prawie wszystkie pola 024 w AUT; szybki test przed dokładną analizą
+my $TYPOWY_VIAF = qr{^..\x1Fahttps?://viaf\.org/viaf/([0-9]+)\x1F2viaf\z};
+
+# undef, gdy pole 024 nie zawiera ORCID; inaczej { numer } albo { blad }
+sub orcid ($p) {
+    my ( $a, $zrodlo ) = map { podpole( $p, $_ ) // '' } qw( a 2 );
+    $a =~ s/[\x{2010}-\x{2015}\x{2212}]/-/g;
+    $a =~ s/[\s\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{FEFF}]//g;
+    return undef if $a =~ m{viaf\.org/\D*[0-9]+\z|isni\.org|issn}i;
+    return undef if $zrodlo =~ /isni|issn/i && $a !~ /orcid/i;
+    return undef
+      unless $zrodlo =~ /orc|ocid|orid/i
+      || $a =~ /orcid|[0-9]{4}-[0-9]{4}-[0-9]{3}/i;
+
+    my ($n) = $a =~ /(?<![0-9])([0-9]{4}-?[0-9]{4}-?[0-9]{4}-?[0-9]{3}[0-9Xx])(?![0-9A-Za-z])/
+      or return { blad => 'zły format' };
+    $n = uc $n =~ tr/-//dr;
+    return { blad => 'zła cyfra kontrolna' } unless cyfra_kontrolna_ok($n);
+
+    # Numery przyznawane przez ORCID; reszta zakresu należy do ISNI
+    return { blad => 'numer spoza zakresu ORCID' }
+      unless $n ge '0000000150000007' && $n le '0000000350000001'
+      || $n ge '0009000000000000' && $n le '0009001000000000';
+    return { numer => join '-', unpack '(a4)4', $n };
+}
+
+# ISO 7064 MOD 11-2 (ORCID, ISNI); 16 znaków bez łączników
+sub cyfra_kontrolna_ok ($n) {
+    my $s = 0;
+    $s = ( $s + $_ ) * 2 for split //, substr( $n, 0, 15 );
+    my $k = ( 12 - $s % 11 ) % 11;
+    return substr( $n, 15 ) eq ( $k == 10 ? 'X' : $k );
+}
+
+# Różne poprawne ORCID rekordu
+sub orcidy ($r) {
+    my %n;
+    for my $p ( @{ $r->{pola}{'024'} // [] } ) {
+        my $o = orcid($p) or next;
+        $n{ $o->{numer} } = 1 if $o->{numer};
+    }
+    return sort keys %n;
+}
+
+# Identyfikatory do porównania z innymi rekordami: [ rodzaj, wartość, tag ]
+sub identyfikatory ($r) {
+    my @i = map { [ 'ORCID', $_, '024' ] } orcidy($r);
+    for my $p ( @{ $r->{pola}{'024'} // [] } ) {
+        if ( $p->[1] =~ $TYPOWY_VIAF ) { push @i, [ 'VIAF', $1, '024' ]; next }
+        my ( $a, $zrodlo ) = map { podpole( $p, $_ ) // '' } qw( a 2 );
+        if ( $a =~ m{viaf\.org/\D*([0-9]+)}i ) { push @i, [ 'VIAF', $1, '024' ] }
+        elsif ( "$a $zrodlo" =~ /isni/i && $a =~ tr/ -//dr =~ /([0-9]{15}[0-9X])/i ) {
+            push @i, [ 'ISNI', uc $1, '024' ];
+        }
+        elsif ( "$a $zrodlo" =~ /wikidata/i && $a =~ /(Q[0-9]+)/ ) {
+            push @i, [ 'Wikidata', $1, '024' ];
+        }
+    }
+    for my $tag (qw( 020 022 )) {
+        for my $p ( @{ $r->{pola}{$tag} // [] } ) {
+            push @i, [ 'ISSN', uc "$1-$2", $tag ]
+              if ( podpole( $p, 'a' ) // '' ) =~ /(?<![0-9])([0-9]{4})-?([0-9]{3}[0-9Xx])(?![0-9])/;
+        }
+    }
+    for my $p ( @{ $r->{pola}{'035'} // [] } ) {
+        push @i, [ '035', lc $1, '035' ]
+          if $p->[1] =~ /\x1Fa(a[0-9]+x?)(?:\x1F|\z)/i;
+    }
+    return @i;
+}
+
+# Imiona i nazwiska z 100 i 400: lista list wyrazów bez znaków diakrytycznych
+sub nazwiska ($r) {
+    my @n;
+    for my $p ( map { @{ $r->{pola}{$_} // [] } } 100, 400 ) {
+        my $a = lc NFD( podpole( $p, 'a' ) // '' );
+        $a =~ s/\p{M}|['’‘`]//g;
+        $a =~ tr/łøđı/lodi/;
+        my @w = grep { length > 1 } split /[^\p{L}]+/, $a;
+        push @n, \@w if @w;
+    }
+    return \@n;
+}
+
+sub odleglosc ( $x, $y ) {
+    my @p = 0 .. length $y;
+    for my $i ( 1 .. length $x ) {
+        my @c = ($i);
+        for my $j ( 1 .. length $y ) {
+            my $m = $p[ $j - 1 ] + ( substr( $x, $i - 1, 1 ) ne substr( $y, $j - 1, 1 ) );
+            for my $k ( $p[$j] + 1, $c[ $j - 1 ] + 1 ) { $m = $k if $k < $m }
+            push @c, $m;
+        }
+        @p = @c;
+    }
+    return $p[-1];
+}
+
+# Ile wyrazów wspólnych, z tolerancją na literówki i inną transkrypcję
+sub wspolne_wyrazy ( $x, $y ) {
+    my @y   = @$y;
+    my $ile = 0;
+    for my $a (@$x) {
+        for my $j ( 0 .. $#y ) {
+            my $b = $y[$j];
+            next unless $a eq $b
+              || length $a >= 5 && length $b >= 5 && odleglosc( $a, $b ) <= ( length $a >= 8 ? 2 : 1 );
+            $ile++;
+            splice @y, $j, 1;
+            last;
+        }
+    }
+    return $ile;
+}
+
+# Wskazówka, czy rekordy z tym samym ORCID to dublety jednej osoby
+sub ocena_grupy (@r) {
+    return 'numer w wielu rekordach' if @r >= 4;
+    my @n   = map { nazwiska($_) } @r;
+    my $min = 2;
+    for my $i ( 0 .. $#n ) {
+        for my $j ( $i + 1 .. $#n ) {
+            my $m = 0;
+            for my $x ( @{ $n[$i] } ) {
+                for my $y ( @{ $n[$j] } ) {
+                    my $w = wspolne_wyrazy( $x, $y );
+                    $m = $w if $w > $m;
+                }
+            }
+            $min = $m if $m < $min;
+        }
+    }
+    my %urodzony;
+    for my $r (@r) {
+        my ($p) = @{ $r->{pola}{100} // [] } or next;
+        $urodzony{$1} = 1 if ( podpole( $p, 'd' ) // '' ) =~ /([0-9]{4})/;
+    }
+    return 'różne osoby' if $min == 0;
+    return 'niejasne'    if $min == 1 || keys %urodzony > 1;
+    return 'prawdopodobny dublet';
+}
+
+# ----------------------------------------------------------------------------
 # Lista kontroli
 #
 # Każda dostaje rekord i zwraca listę: [ pole, podpole, info, szczegóły, tsv ].
@@ -272,6 +419,7 @@ my %KONTROLE = (
         \&k_struktura,  \&k_identyfikator, \&k_tagi,
         \&k_puste_pole, \&k_dolar,         \&k_dlugosc_008,
         \&k_znaki,     \&k_aut_100,       \&k_wskazniki,
+        \&k_aut_024,
     ],
     BIB => [
         \&k_struktura,  \&k_identyfikator, \&k_tagi,
@@ -281,9 +429,10 @@ my %KONTROLE = (
     ],
 );
 
-# Rekordy spoza BN (a0, b0) z 008 o złej długości: tylko pola 100 i 700
+# Rekordy spoza BN (a0, b0) z 008 o złej długości: tylko pola 100 i 700 oraz
+# identyfikatory (024)
 my %KONTROLE_OSOBY = (
-    AUT => [ \&k_struktura, \&k_identyfikator, \&k_dlugosc_008, \&k_aut_100 ],
+    AUT => [ \&k_struktura, \&k_identyfikator, \&k_dlugosc_008, \&k_aut_100, \&k_aut_024 ],
     BIB => [ \&k_struktura, \&k_identyfikator, \&k_dlugosc_008, \&k_bib_osoby ],
 );
 
@@ -304,6 +453,10 @@ my %INFO_BAZY = (
             'brak cyfr w 100$d',
             'urodzony po śmierci',
             'długość 008',
+            'błędny ORCID',
+            'powtórzony ORCID',
+            'kilka ORCID w rekordzie',
+            'ORCID poza hasłem osobowym',
         )
     },
     BIB => {
@@ -323,6 +476,25 @@ my %INFO_BAZY = (
             'długość 008',
         )
     },
+);
+
+# Te błędy trafiają do bazy także z rekordów a0, bez opcji --a0b0
+my %TAKZE_A0 = map { $_ => 1 } (
+    'błędny ORCID',
+    'powtórzony ORCID',
+    'kilka ORCID w rekordzie',
+    'ORCID poza hasłem osobowym',
+);
+
+# Identyfikatory porównywane między rekordami (powtorzone()): nazwa błędu.
+# Do bazy trafia tylko ORCID: ISSN bywa wspólny dla serii i podserii.
+my %POWTORZONE = (
+    ORCID    => 'powtórzony ORCID',
+    VIAF     => 'powtórzony VIAF',
+    ISNI     => 'powtórzony ISNI',
+    Wikidata => 'powtórzony Wikidata',
+    ISSN     => 'powtórzony ISSN',
+    '035'    => 'powtórzony dawny numer',
 );
 
 sub k_struktura ($r) {
@@ -464,6 +636,39 @@ sub k_aut_100 ($r) {
     push @b, [ 100, 'c', 'cyfry w 100$c', $c ] if $c =~ /\d\d\d/;
     push @b, [ 100, 'd', 'brak cyfr w 100$d',   $d ] if $d ne '' && $d !~ /\d/;
     push @b, [ 100, 'd', 'urodzony po śmierci', $d ] if odwrocone_daty($d);
+    return @b;
+}
+
+# Identyfikatory zewnętrzne w 024. ORCID jest rozpoznawany po treści, bo $2
+# bywa błędne. Powtórzenia między rekordami znajduje powtorzone().
+sub k_aut_024 ($r) {
+    my ( @b, %numery, $jest );
+    for my $p ( @{ $r->{pola}{'024'} // [] } ) {
+        next if $p->[1] =~ $TYPOWY_VIAF;
+        my ( $a, $zrodlo ) = map { podpole( $p, $_ ) // '' } qw( a 2 );
+        my $kod;
+        if ( my $o = orcid($p) ) {
+            $jest = 1;
+            $kod  = 'orcid';
+            if ( $o->{blad} ) {
+                push @b, [ '024', 'a', 'błędny ORCID', "$o->{blad}: $a" ];
+            }
+            else {
+                $numery{ $o->{numer} } = 1;
+                push @b, [ '024', 'a', 'nietypowy zapis ORCID', $a, 1 ]
+                  if $a ne "https://orcid.org/$o->{numer}";
+            }
+        }
+        elsif ( $a =~ /viaf\.org/i )    { $kod = 'viaf' }
+        elsif ( $a =~ /isni\.org/i )    { $kod = 'isni' }
+        elsif ( $a =~ /wikidata\.org/i ) { $kod = 'wikidata' }
+        push @b, [ '024', '2', 'błędne źródło w 024$2', "'$zrodlo' zamiast '$kod': $a", 1 ]
+          if $kod && $zrodlo ne $kod;
+    }
+    push @b, [ '024', 'a', 'kilka ORCID w rekordzie', join ', ', sort keys %numery ]
+      if keys %numery > 1;
+    push @b, [ '024', 'a', 'ORCID poza hasłem osobowym', haslo($r) ]
+      if $jest && !$r->{pola}{100};
     return @b;
 }
 
@@ -816,13 +1021,16 @@ sub xml_tekst ($t) {
 sub sprawdz ($r) {
     my ( @b, %bylo );
     my $kontrole = ( $r->{zakres} // 'wszystkie' ) eq 'osoby' ? \%KONTROLE_OSOBY : \%KONTROLE;
-    my $tylko_tsv = $r->{niepewny} || !( $r->{bn} // 1 ) && !$opcje{a0b0};
+    my $spoza_bn = !( $r->{bn} // 1 ) && !$opcje{a0b0};
     for my $kontrola ( @{ $kontrole->{ $r->{typ} } } ) {
         for my $b ( $kontrola->($r) ) {
             my $klucz = klucz( $r->{id}, @$b[ 0 .. 2 ] );
             next if $b->[2] ne 'uszkodzony rekord' && $bylo{$klucz}++;
             push @b,
-              [ $klucz, @$b[ 0 .. 3 ], $b->[4] || $tylko_tsv ? 1 : 0 ];
+              [
+                $klucz, @$b[ 0 .. 3 ],
+                $b->[4] || $r->{niepewny} || $spoza_bn && !$TAKZE_A0{ $b->[2] } ? 1 : 0
+              ];
         }
     }
     return @b;
@@ -842,7 +1050,7 @@ sub dni_karencji () {
 }
 
 # Dzieli plik na zakresy bajtów. Rekord należy do procesu, w którego zakresie
-# się zaczyna. Wyniki cząstkowe: $tmp/{bledy,lista,wstaw,wbazie}.N
+# się zaczyna. Wyniki cząstkowe: $tmp/{bledy,lista,wstaw,wbazie,ident}.N
 sub analizuj ( $plik, $typ, $tmp, $wpisy, $procesy ) {
     my $rozmiar = -s $plik or die "Pusty plik: $plik\n";
     my %proc;
@@ -891,12 +1099,10 @@ sub limit_procesu ( $n, $procesy ) {
 
 sub analizuj_zakres ( $plik, $typ, $wzor, $wpisy, $od, $do, $limit ) {
     my %wy;
-    for my $co (qw( bledy lista wstaw wbazie licz )) {
+    for my $co (qw( bledy lista wstaw wbazie ident licz )) {
         open $wy{$co}, '>:encoding(UTF-8)', sprintf( $wzor, $co )
           or die "$co: $!\n";
     }
-    my $json    = JSON::PP->new->canonical;
-    my $swieze  = dni_karencji();
     my %licz    = ( wszystkie => 0, sprawdzone => 0 );
     my $pozycja = $od;
 
@@ -914,6 +1120,8 @@ sub analizuj_zakres ( $plik, $typ, $wzor, $wpisy, $od, $do, $limit ) {
     {
         my $surowy = <$we> // last;
         $pozycja = tell $we;
+        my $dlugosc  = length $surowy;
+        my $poczatek = $pozycja - $dlugosc;
         $surowy =~ s/^[\r\n]+//;
         next if $surowy eq '';
         $licz{wszystkie}++;
@@ -928,38 +1136,111 @@ sub analizuj_zakres ( $plik, $typ, $wzor, $wpisy, $od, $do, $limit ) {
         say { $wy{wbazie} } ( $r->{niepewny} ? 'niepewny' : 'rekord' ), "\t$id"
           if $wpisy->{rekordy}{$id};
 
-        my %xml;
-        for my $b ( sprawdz($r) ) {
-            my ( $klucz, $tag, $kod, $info, $szczegoly, $tylko_tsv ) = @$b;
-            say { $wy{wbazie} } "blad\t$klucz" if $wpisy->{klucze}{$klucz};
-
-            my $stan =
-                $wpisy->{klucze}{$klucz} ? 'w bazie'
-              : $tylko_tsv               ? 'tylko TSV'
-              : $swieze->{ $r->{enter} } ? 'karencja'
-              :                            'nowy';
-            if ( $stan eq 'nowy' ) {
-                my $oznacz = $INFO_ZNAKI{$info} // 0;
-                $xml{$oznacz} //= xml( $r, $oznacz );
-                print { $wy{wstaw} } $json->encode(
-                    [
-                        $id,          substr( $r->{f009}, 0, 16 ),
-                        haslo($r),    $r->{tworca},
-                        $r->{enter},  substr( $tag, 0, 3 ),
-                        $kod,         $info,
-                        $xml{$oznacz}
-                    ]
-                  ),
-                  "\n";
-            }
-            say { $wy{bledy} } tsv( $r->{enter}, $r->{tworca}, $r->{id}, $tag,
-                $kod, $info, $stan, $szczegoly );
+        zapisz_bledy( \%wy, $wpisy, $r, sprawdz($r) );
+        if ( $typ eq 'AUT' && !$r->{niepewny} ) {
+            say { $wy{ident} } join "\t", @$_[ 0, 1 ], $r->{id}, $_->[2], $poczatek, $dlugosc
+              for identyfikatory($r);
         }
     }
     say { $wy{licz} } "$_\t$licz{$_}" for sort keys %licz;
     for my $co ( sort keys %wy ) {
         close $wy{$co} or die "Zapis $co: $!\n";
     }
+}
+
+# Błędy z sprawdz() albo powtorzone(): TSV, wpisy do dodania i już będące w bazie
+sub zapisz_bledy ( $wy, $wpisy, $r, @bledy ) {
+    state $json   = JSON::PP->new->canonical;
+    state $swieze = dni_karencji();
+    my %xml;
+    for my $b (@bledy) {
+        my ( $klucz, $tag, $kod, $info, $szczegoly, $tylko_tsv ) = @$b;
+        say { $wy->{wbazie} } "blad\t$klucz" if $wpisy->{klucze}{$klucz};
+
+        my $stan =
+            $wpisy->{klucze}{$klucz} ? 'w bazie'
+          : $tylko_tsv               ? 'tylko TSV'
+          : $swieze->{ $r->{enter} } ? 'karencja'
+          :                            'nowy';
+        if ( $stan eq 'nowy' ) {
+            my $oznacz = $INFO_ZNAKI{$info} // 0;
+            $xml{$oznacz} //= xml( $r, $oznacz );
+            print { $wy->{wstaw} } $json->encode(
+                [
+                    substr( $r->{id}, 0, 16 ), substr( $r->{f009}, 0, 16 ),
+                    haslo($r),                 $r->{tworca},
+                    $r->{enter},               substr( $tag, 0, 3 ),
+                    $kod,                      $info,
+                    $xml{$oznacz}
+                ]
+              ),
+              "\n";
+        }
+        say { $wy->{bledy} } tsv( $r->{enter}, $r->{tworca}, $r->{id}, $tag,
+            $kod, $info, $stan, $szczegoly );
+    }
+}
+
+# Identyfikatory powtórzone w kilku rekordach. Procesy nie widzą nawzajem
+# swoich rekordów, więc zapisują identyfikatory z położeniem rekordu w pliku,
+# a tutaj są sortowane i rekordy z grup czytane ponownie. Błędy są dopisywane
+# do wyników cząstkowych, a grupy trafiają do $cel, z którego korzysta aplikacja.
+sub powtorzone ( $plik, $typ, $tmp, $wpisy, $procesy, $cel ) {
+    scal( "$tmp/ident", map { "$tmp/ident.$_" } 0 .. $procesy - 1 );
+
+    my %wy;
+    for my $co (qw( bledy wstaw wbazie )) {
+        open $wy{$co}, '>>:encoding(UTF-8)', "$tmp/$co.0" or die "$co: $!\n";
+    }
+    open my $we,    '<:raw',             $plik          or die "$plik: $!\n";
+    open my $grupy, '>:encoding(UTF-8)', "$cel.tmp"     or die "$cel: $!\n";
+    open my $f,     '<:encoding(UTF-8)', "$tmp/ident"   or die "ident: $!\n";
+
+    my %ile;
+    my $zapisz = sub (@g) {
+        my %byl;
+        @g = grep { !$byl{ $_->[2] }++ } @g;
+        return if @g < 2;
+        my ( $rodzaj, $wartosc ) = @{ $g[0] };
+        for my $g (@g) {
+            seek $we, $g->[4], 0;
+            read $we, my $surowy, $g->[5];
+            $surowy =~ s/^[\r\n]+//;
+            $g->[6] = czytaj_rekord( $surowy, $typ );
+            die "Zmienił się plik $plik\n" unless $g->[6] && $g->[6]{id} eq $g->[2];
+        }
+        my $orcid = $rodzaj eq 'ORCID';
+        my $ocena = $orcid ? ocena_grupy( map { $_->[6] } @g ) : '';
+        $ile{$rodzaj}++;
+        for my $g (@g) {
+            my $r    = $g->[6];
+            my @inne = map { "$_->[2] (" . haslo( $_->[6] ) . ')' } grep { $_ != $g } @g;
+            my $reszta = @inne > 10 ? '; i jeszcze ' . ( @inne - 10 ) : '';
+            splice @inne, 10 if @inne > 10;
+            my $szczegoly = join '; ', $ocena ? "$wartosc, $ocena" : $wartosc,
+              'także w: ' . join( '; ', @inne ) . $reszta;
+            my ( $tag, $info ) = ( $g->[3], $POWTORZONE{$rodzaj} );
+            zapisz_bledy( \%wy, $wpisy, $r,
+                [ klucz( $r->{id}, $tag, 'a', $info ), $tag, 'a', $info, $szczegoly, $orcid ? 0 : 1 ] );
+            say {$grupy} tsv( $rodzaj, $wartosc, $ocena, $r->{id}, $r->{f009},
+                $r->{enter}, $r->{tworca}, haslo($r) );
+        }
+    };
+    my @g;
+    while ( my $l = <$f> ) {
+        chomp $l;
+        my @k = split /\t/, $l;
+        if ( @g && ( $g[0][0] ne $k[0] || $g[0][1] ne $k[1] ) ) {
+            $zapisz->(@g);
+            @g = ();
+        }
+        push @g, \@k;
+    }
+    $zapisz->(@g);
+    close $wy{$_} or die "Zapis $_: $!\n" for sort keys %wy;
+    close $grupy  or die "Zapis $cel: $!\n";
+    rename "$cel.tmp", $cel or die "$cel: $!\n";
+    return \%ile;
 }
 
 sub tsv (@kol) {
@@ -1255,6 +1536,11 @@ sub przetworz_typ ( $typ, $kat, $dzis ) {
 
     komunikat("Analiza, liczba procesów: $procesy");
     my $licz = analizuj( $plik, $typ, $tmp, $wpisy, $procesy );
+    if ( $typ eq 'AUT' && !$licz->{urwane} ) {
+        my $ile = powtorzone( $plik, $typ, $tmp, $wpisy, $procesy, "$kat/$typ-powtorzone.tsv" );
+        komunikat( 'Powtórzone identyfikatory: '
+              . ( join( ', ', map { "$_ $ile->{$_}" } sort keys %$ile ) || 'brak' ) );
+    }
     unlink $do_usuniecia if $do_usuniecia;
     undef $do_usuniecia;
     komunikat("Rekordy: $licz->{wszystkie}, sprawdzone: $licz->{sprawdzone}");

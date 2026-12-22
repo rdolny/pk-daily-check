@@ -24,6 +24,8 @@ use DBNApp::MARC;
 #                 (tam 040 jest raz przy rekordzie: $rekordy->[...]{pola_040})
 #   $rekord       cały rekord jako tekst
 #   $znaki        niewłaściwe znaki w $pola, np. "U+00A0 (twarda spacja)"
+#   $grupy        przy błędzie „powtórzony ORCID”: [ { numer, ocena, inne =>
+#                 [ { bnid, mms, tworca, haslo } ] } ] z ostatniego przebiegu
 #   $podpis       imię i nazwisko zalogowanej osoby
 #   $zbiorczy     1, gdy treść trafi do maila zbiorczego ($w_rekordzie to
 #                 wtedy „w tym rekordzie”, a rekord jest nazwany w nagłówku)
@@ -41,6 +43,7 @@ use DBNApp::MARC;
 
 has 'katalog';
 has adres => 'b.systemowy@bn.org.pl';
+has 'powtorzone';    # DBNApp::Powtorzone
 
 # Typy błędów, przy których w rekordzie znaki są zapisane jako [U+XXXX]
 my %ZNAKI = map { $_ => 1 } ( 'błędne kodowanie znaków', 'znak kontrolny', 'znak niewidoczny', 'nietypowa spacja' );
@@ -100,6 +103,10 @@ sub _wiersze_bledu ( $info, $code, @pola ) {
     if ( $ZNAKI{$info} ) {
         @w = grep {/\[U\+[0-9A-F]{4,6}\]/} @pola;
     }
+    elsif ( $info =~ /ORCID/ ) {
+        # W 024 jest zwykle także VIAF
+        @w = grep {/orc|[0-9]{4}-[0-9]{4}-[0-9]{3}/i} @pola;
+    }
     elsif ( ( $code // '' ) =~ /^[a-z0-9]$/ ) {
         my $ile = sub ($l) { scalar( () = $l =~ /(?:^| )\$$code /g ) };
         @w = $info eq 'brak wymaganego podpola' ? grep { $ile->($_) == 0 } @pola
@@ -158,6 +165,9 @@ sub przygotuj ( $self, $w, $rekord, $podpis, $zbiorczy = 0 ) {
             pola_040    => \@pola_040,
             rekord      => $rekord,
             znaki       => \@znaki,
+            grupy       => [
+                $info eq 'powtórzony ORCID' && $self->powtorzone ? $self->powtorzone->grupy( $w->{bnid} // '' ) : ()
+            ],
             podpis      => $podpis // '',
             zbiorczy    => $zbiorczy ? 1 : 0,
         }

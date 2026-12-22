@@ -1,0 +1,23 @@
+Temat: kilka ORCID w jednym rekordzie
+
+Dzień dobry,
+
+<%= $w_rekordzie %> są różne numery ORCID:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
+---
+
+Jedna osoba powinna mieć jeden ORCID. Jeden z numerów może należeć do innej osoby albo do zdublowanego konta; właściciela numeru można sprawdzić na https://orcid.org.
+
+Proszę o sprawdzenie i pozostawienie właściwego numeru.
+
+<%= $podpis %>

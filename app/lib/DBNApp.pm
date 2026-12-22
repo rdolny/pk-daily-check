@@ -8,6 +8,7 @@ use DBNApp::Model::Statystyka;
 use DBNApp::MARC;
 use DBNApp::Maile;
 use DBNApp::Weryfikacja;
+use DBNApp::Powtorzone;
 
 sub startup ($self) {
     my $config = $self->plugin(
@@ -81,7 +82,12 @@ sub startup ($self) {
         return $url;
     } );
 
+    my $powtorzone = DBNApp::Powtorzone->new(
+        katalog => $config->{kontrola} // $self->home->child( '..', 'kontrola' )->to_string );
+    $self->helper( powtorzone => sub ($c) {$powtorzone} );
+
     my $maile = DBNApp::Maile->new(
+        powtorzone => $powtorzone,
         katalog => $config->{maile} // $self->home->child('maile')->to_string,
         $config->{mail_do} ? ( adres => $config->{mail_do} ) : (),
     );

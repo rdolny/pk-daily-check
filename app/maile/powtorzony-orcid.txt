@@ -1,0 +1,30 @@
+Temat: ten sam ORCID w kilku rekordach wzorcowych
+
+Dzień dobry,
+
+<%= $w_rekordzie %> jest ORCID, który występuje także w innych rekordach:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% for my $g (@$grupy) {
+
+Pozostałe rekordy z ORCID <%= $g->{numer} %>:
+%   for my $i (@{ $g->{inne} }) {
+<%= $i->{bnid} %> <%= $i->{haslo} %>
+%   }
+% }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
+---
+
+ORCID identyfikuje jedną osobę, więc powinien być tylko w jednym rekordzie. Jeśli rekordy dotyczą tej samej osoby, należy je scalić; jeśli różnych osób, usunąć numer z rekordów, do których nie należy. Właściciela numeru można sprawdzić na https://orcid.org.
+
+Proszę o sprawdzenie i korektę.
+
+<%= $podpis %>

@@ -25,6 +25,9 @@
     # isoalma_url => 'https://isoalma.bn.org.pl/cgi-bin/marc?mmsid=',
     # skrypt      => '/home/rd/pk-daily-check/pk-daily-check.pl',
 
+    # Wyniki pk-daily-check.pl (grupy rekordów z tym samym ORCID)
+    # kontrola    => '/home/rd/pk-daily-check/kontrola',
+
     # Ciasteczko tylko przez HTTPS (za Apache z SSL)
     secure_cookie => 1,
 

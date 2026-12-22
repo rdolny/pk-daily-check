@@ -57,6 +57,35 @@ $r = $m->przygotuj( { %$w, tag => '700', code => 'd', info => 'wielokrotne podpo
 like $r->{tresc},   qr/Nowak/,    'pole z powtórzonym podpolem';
 unlike $r->{tresc}, qr/Kowalski/, 'bez pól, których błąd nie dotyczy';
 
+# Powtórzony ORCID: tylko pole z ORCID (bez VIAF) i pozostałe rekordy z grupy
+{
+    require DBNApp::Powtorzone;
+    my $kat = tempdir( CLEANUP => 1 );
+    path( $kat, $_ )->make_path for qw( 2026-12-20 2026-12-21 2026-12-22-proba );
+    my $zapisz = sub ( $dzien, @w ) {
+        path( $kat, $dzien, 'AUT-powtorzone.tsv' )->spurt( encode( 'UTF-8', join '', map { join( "\t", @$_ ) . "\n" } @w ) );
+    };
+    my $nr = '0000-0002-1825-0097';
+    $zapisz->( '2026-12-20', map { [ 'ORCID', $nr, 'stare', $_, 98, 200101, 'WA N', 'X' ] } qw( a1000000000001 a1000000000009 ) );
+    $zapisz->( '2026-12-21', [ 'ORCID', $nr, 'różne osoby', 'a1000000000001', 981, 200101, 'WA N', 'Gil, Patryk' ],
+        [ 'ORCID', $nr, 'różne osoby', 'a0000000000002', 982, 200101, 'KR U', 'Żak, Rita' ],
+        [ 'ISSN', '1234-5678', '', 'a1000000000001', 981, 200101, 'WA N', 'Seria' ] );
+    $zapisz->( '2026-12-22-proba', [ 'ORCID', $nr, 'próba', 'a1000000000001', 981, 200101, 'WA N', 'Y' ] );
+    my $p = DBNApp::Powtorzone->new( katalog => $kat );
+    is $p->dzien, '2026-12-21', 'ostatni pełny przebieg';
+    my @g = $p->grupy('a1000000000001');
+    is scalar @g, 1, 'tylko grupy ORCID';
+    is_deeply $g[0], { numer => $nr, ocena => 'różne osoby', inne => [ { bnid => 'a0000000000002', mms => 982, tworca => 'KR U', haslo => 'Żak, Rita' } ] },
+      'grupa bez samego rekordu';
+
+    my $mo = DBNApp::Maile->new( katalog => "$FindBin::Bin/../maile", powtorzone => $p );
+    my $t = $mo->przygotuj( { bnid => 'a1000000000001', haslo => 'Gil, Patryk', tag => '024', code => 'a', info => 'powtórzony ORCID' },
+        "024 7  \$a http://viaf.org/viaf/1 \$2 viaf\n024 7  \$a https://orcid.org/$nr \$2 orcid\n040    \$a WA N", 'X' )->{tresc};
+    like $t,   qr/Pozostałe rekordy z ORCID $nr:\na0000000000002 Żak, Rita\n/, 'lista pozostałych rekordów';
+    unlike $t, qr/viaf/, 'bez pola z VIAF';
+    is( DBNApp::Powtorzone->new( katalog => "$kat/brak" )->dzien, undef, 'brak wyników' );
+}
+
 # Dolar w podpolu: pole w postaci XML z oznaczonym podpolem, tylko wystąpienia z błędem
 my $xml = <<'XML';
 <record xmlns="http://www.loc.gov/MARC21/slim">

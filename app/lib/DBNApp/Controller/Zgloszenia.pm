@@ -64,6 +64,7 @@ sub lista ($c) {
     );
     for my $w (@$wiersze) {
         $w->{txt}  = $c->marc_tekst( $w->{xml} );
+        $w->{grupy} = $w->{info} eq 'powtórzony ORCID' ? [ $c->powtorzone->grupy( $w->{bnid} ) ] : [];
         $w->{mail} = $c->maile->przygotuj( $w, $w->{txt}, $c->session('nazwa') );
     }
     my %bnid = map { $_->{bnid} => 1 } @$wiersze;
@@ -103,7 +104,7 @@ my $WAZNOSC = 600;
 # Wpis (BIB albo AUT) z identyfikatora w adresie albo undef
 sub _wpis ($c) {
     my $w = $c->zgloszenia->wpis( $c->stash('id') );
-    return $w && ( $w->{bnid} // '' ) =~ /^[ab]1/ && ( $w->{mms} // '' ) =~ /^\d+$/ ? $w : undef;
+    return $w && ( $w->{bnid} // '' ) =~ /^[ab][01]/ && ( $w->{mms} // '' ) =~ /^\d+$/ ? $w : undef;
 }
 
 # Promise z { tekst, czas } albo { blad, czas }
@@ -123,8 +124,52 @@ sub _pobierz_p ( $c, $w ) {
       } );
 }
 
-sub _wynik ( $c, $w, $p ) {
-    return $p->{blad} ? { stan => 'blad', komunikat => $p->{blad} } : $c->weryfikacja->sprawdz( $w, $p->{tekst} );
+# Promise z wynikiem weryfikacji wpisu
+sub _wynik_p ( $c, $w, $p ) {
+    my $wynik = $p->{blad} ? { stan => 'blad', komunikat => $p->{blad} } : $c->weryfikacja->sprawdz( $w, $p->{tekst} );
+    return Mojo::Promise->resolve($wynik) if $wynik->{stan} ne 'grupa';
+    return $c->_grupa_p( $w, $wynik );
+}
+
+# Powtórzony ORCID: błąd trwa, dopóki numer z tego rekordu ma jeszcze choć jeden
+# inny rekord z grupy. Rekordy są pobierane po kolei, do pierwszego trafienia.
+sub _grupa_p ( $c, $w, $wynik ) {
+    my $dzien = $c->powtorzone->dzien
+      or return Mojo::Promise->resolve(
+        { %$wynik, stan => 'niesprawdzalny', komunikat => 'Brak listy powtórzonych identyfikatorów z pk-daily-check.pl.' } );
+    my @do_sprawdzenia = map {
+        my $g = $c->powtorzone->grupa( $_, $w->{bnid} );
+        $g ? map { [ $g->{numer}, $_ ] } @{ $g->{inne} } : ();
+    } @{ $wynik->{numery} };
+    return Mojo::Promise->resolve(
+        { %$wynik, stan => 'naprawiony', komunikat => "ORCID w aktualnym rekordzie nie powtarza się w innych rekordach (przebieg $dzien)." } )
+      unless @do_sprawdzenia;
+
+    my @bledy;
+    my $nastepny;
+    $nastepny = sub {
+        my $x = shift @do_sprawdzenia;
+        if ( !$x ) {
+            undef $nastepny;
+            return @bledy
+              ? { %$wynik, stan => 'blad', komunikat => 'Nie udało się sprawdzić pozostałych rekordów z tym ORCID: ' . join '; ', @bledy }
+              : { %$wynik, stan => 'naprawiony', komunikat => 'Tego ORCID nie ma już w pozostałych rekordach.' };
+        }
+        my ( $numer, $inny ) = @$x;
+        return $c->_pobierz_p($inny)->then( sub ($p) {
+            my @n = $p->{blad} ? () : eval { $c->weryfikacja->orcidy( $inny->{bnid}, $p->{tekst} ) };
+            my $blad = $p->{blad} || $@;
+            if ($blad) {
+                push @bledy, "$inny->{bnid}: $blad";
+            }
+            elsif ( grep { $_ eq $numer } @n ) {
+                undef $nastepny;
+                return { %$wynik, stan => 'jest', komunikat => "Błąd nadal występuje: $numer ma też rekord $inny->{bnid} ($inny->{haslo})." };
+            }
+            return $nastepny->();
+        } );
+    };
+    return Mojo::Promise->resolve->then($nastepny);
 }
 
 # Wpis można zamknąć jako naprawiony, gdy błędu nie ma w aktualnym rekordzie
@@ -133,16 +178,19 @@ my %DO_ZAMKNIECIA = ( naprawiony => 1, brak_rekordu => 1 );
 sub weryfikuj ($c) {
     my $w = _wpis($c) or return $c->reply->not_found;
     $c->render_later;
+    my $czas;
     $c->_pobierz_p($w)->then( sub ($p) {
-        my $wynik = $c->_wynik( $w, $p );
+        $czas = $p->{czas};
+        return $c->_wynik_p( $w, $p );
+    } )->then( sub ($wynik) {
         $c->render(
             template => 'zgloszenia/weryfikacja',
             w        => $w,
             wynik    => $wynik,
-            czas     => $p->{czas},
+            czas     => $czas,
             zamknij  => $DO_ZAMKNIECIA{ $wynik->{stan} } && !$w->{donedate},
         );
-    } );
+    } )->catch( sub ($err) { $c->reply->exception($err) } );
 }
 
 # Zamknięcie wpisu, którego błąd został już poprawiony. Serwer sprawdza
@@ -153,8 +201,11 @@ sub zamknij ($c) {
       if $c->validation->csrf_protect->has_error('csrf_token');
 
     $c->render_later;
+    my $czas;
     $c->_pobierz_p($w)->then( sub ($p) {
-        my $wynik = $c->_wynik( $w, $p );
+        $czas = $p->{czas};
+        return $c->_wynik_p( $w, $p );
+    } )->then( sub ($wynik) {
         my ( $komunikat, $zamkniety );
         if ( $w->{donedate} ) {
             $komunikat = "Wpis był już zamknięty ($w->{donedate}).";
@@ -175,12 +226,12 @@ sub zamknij ($c) {
             template  => 'zgloszenia/weryfikacja',
             w         => $w,
             wynik     => $wynik,
-            czas      => $p->{czas},
+            czas      => $czas,
             zamknij   => 0,
             komunikat => $komunikat,
             zamkniety => $zamkniety,
         );
-    } );
+    } )->catch( sub ($err) { $c->reply->exception($err) } );
 }
 
 sub _wroc ($c) {

@@ -31,7 +31,24 @@ $ins->execute( 'b1000000000005', '9955', 'Popr.', 'WA N', '201101', '551', '_', 
 $ins->execute( 'b1000000000006', '9966', 'Cudzy', 'WA N', '201101', '551', '_', 'tag spoza MARC', '2026-12-17' );
 $dbn->do('UPDATE dbn SET lockbor = 8 WHERE id = 6');
 
-my $t = Test::Mojo->new( DBNApp => { secrets => ['test'], db => \%db, isoalma_url => '/test-isoalma?mmsid=' } );
+# Powtórzony ORCID (id 7-10): numer w ostatniej cyfrze MMS 970x; dane grup z pliku skryptu
+my %ORCID = ( A => '0000-0002-1825-0097', B => '0000-0002-1694-233X' );
+my %AKTUALNE = ( 9701 => 'A', 9702 => 'A', 9703 => 'B', 9704 => '', 9705 => 'B', 9706 => 'B' );
+$ins->execute( "a000000000970$_", "970$_", "Osoba $_", 'WA N', '201101', '024', 'a', 'powtórzony ORCID', '2026-12-17' ) for 1, 3, 4, 5;
+{
+    require File::Path;
+    File::Path::make_path("$dir/kontrola/2026-12-21");
+    open my $f, '>:encoding(UTF-8)', "$dir/kontrola/2026-12-21/AUT-powtorzone.tsv" or die $!;
+    my $w = sub ( $n, $i ) {
+        say {$f} join "\t", 'ORCID', $ORCID{$n}, 'różne osoby', "a000000000970$i", "970$i", 201101, 'WA N', "Osoba $i";
+    };
+    $w->( 'A', $_ ) for 1, 2;
+    $w->( 'B', $_ ) for 3, 4;
+    say {$f} join "\t", 'ORCID', '0000-0001-5000-0007', 'niejasne', "a000000000970$_", $_ == 7 ? 9922 : "970$_", 201101, 'WA N', "Osoba $_" for 5, 7;
+    close $f;
+}
+
+my $t = Test::Mojo->new( DBNApp => { secrets => ['test'], db => \%db, isoalma_url => '/test-isoalma?mmsid=', kontrola => "$dir/kontrola" } );
 $t->app->ua->server->app( $t->app );    # względne adresy trafiają do samej aplikacji
 my %pobrania;
 $t->app->routes->get('/test-isoalma')->to( cb => sub ($c) {
@@ -39,6 +56,13 @@ $t->app->routes->get('/test-isoalma')->to( cb => sub ($c) {
     $pobrania{$mms}++;
     return $c->render( text => 'awaria', status => 500 ) if $mms eq '9922';
     return $c->render( text => '' ) if $mms eq '9944';
+    if ( defined( my $n = $AKTUALNE{$mms} ) ) {
+        $c->res->headers->content_type('text/plain; charset=UTF-8');
+        my $numer = $mms eq '9705' ? '0000-0001-5000-0007' : $ORCID{$n};
+        return $c->render( text => join '', map {"$_\r\n"} 'LDR 00000nz  a2200000n  4500', "001     $mms",
+            '008     261215n||aznnnaabn          |a aaa    |c', $numer ? ( "024 7  _ahttps://orcid.org/$numer", '       _2orcid' ) : (),
+            "035    _a(PL)a000000000$mms", '100 1  _aOsoba' );
+    }
     $c->res->headers->content_type('text/plain; charset=UTF-8');
     return $c->render( text => join '', map {"$_\r\n"} 'LDR 00000nz  a2200000n  4500', "001     $mms",
         '008     261215n||aznnnaabn          |a aaa    |c', '035    _a(PL)a1000000000003', '040    _aWA N',
@@ -56,7 +80,7 @@ $t->post_ok( '/login' => form =>
       { login => 'jan', haslo => 'tajne', csrf_token => $t->tx->res->dom->at('input[name=csrf_token]')->val } );
 
 # Miejsce na wynik tylko przy rekordach BIB
-$t->get_ok('/zgloszenia/triage?limit=20')->element_count_is( '.weryfikacja[data-url]', 5 )
+$t->get_ok('/zgloszenia/triage?limit=20')->element_count_is( '.weryfikacja[data-url]', 9 )
   ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/1"]')
   ->element_exists('.weryfikacja[data-url="/zgloszenia/weryfikuj/3"]');
 
@@ -74,6 +98,16 @@ $t->get_ok('/zgloszenia/weryfikuj/3')->status_is(200)->text_like( '.weryfikacja-
   ->content_like(qr/001 a1000000000003/);
 $t->get_ok('/zgloszenia/weryfikuj/999')->status_is(404);
 
+# Powtórzony ORCID: sprawdzane są także pozostałe rekordy z grupy
+$t->get_ok('/zgloszenia/triage?limit=20&info=powtórzony ORCID')->element_count_is( 'details.grupa', 4 )
+  ->text_like( 'details.grupa li a' => qr/^a000000000970/ );
+$t->get_ok('/zgloszenia/weryfikuj/7')->text_like( '.weryfikacja-wynik.jest' => qr/0000-0002-1825-0097 ma też rekord a0000000009702 \(Osoba 2\)/ );
+$t->get_ok('/zgloszenia/weryfikuj/8')->text_like( '.weryfikacja-wynik.naprawiony' => qr/nie ma już w pozostałych/ )
+  ->element_exists('button.zamknij-naprawione');
+$t->get_ok('/zgloszenia/weryfikuj/9')->text_like( '.weryfikacja-wynik.naprawiony' => qr/Błędu już nie ma/ );
+$t->get_ok('/zgloszenia/weryfikuj/10')->text_like( '.weryfikacja-wynik.nieznany' => qr/Nie udało się sprawdzić pozostałych/ )
+  ->element_exists_not('button.zamknij-naprawione');
+
 # Zamykanie naprawionych: przycisk tylko, gdy błędu nie ma
 $t->get_ok('/zgloszenia/weryfikuj/1')->element_exists_not('button.zamknij-naprawione');
 $t->get_ok('/zgloszenia/weryfikuj/5')->text_like( '.weryfikacja-wynik.naprawiony' => qr/Błędu już nie ma/ )
@@ -87,6 +121,9 @@ is $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 5'), undef, 'bez C
 $t->post_ok( '/zgloszenia/zamknij/5' => form => { csrf_token => $csrf } )->status_is(200)
   ->text_is( '.zamknieto' => 'Zamknięto jako naprawiony.' )->element_exists_not('button.zamknij-naprawione');
 ok $dbn->selectrow_array('SELECT donedate FROM dbn WHERE id = 5'), 'wpis zamknięty (donedate)';
+$t->post_ok( '/zgloszenia/zamknij/8' => form => { csrf_token => $csrf } )->text_is( '.zamknieto' => 'Zamknięto jako naprawiony.' );
+$t->post_ok( '/zgloszenia/zamknij/7' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/Nie zamknięto/ );
+$t->post_ok( '/zgloszenia/zamknij/10' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/Nie zamknięto/ );
 is $dbn->selectrow_array('SELECT lockbor FROM dbn WHERE id = 5'), undef, 'lockbor bez zmian';
 $t->post_ok( '/zgloszenia/zamknij/5' => form => { csrf_token => $csrf } )->text_like( '.nie-zamknieto' => qr/był już zamknięty/ );
 $t->get_ok('/zgloszenia/weryfikuj/5')->element_exists_not('button.zamknij-naprawione');

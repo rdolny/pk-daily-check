@@ -1,0 +1,26 @@
+Temat: ORCID w rekordzie innym niż osobowy
+
+Dzień dobry,
+
+<%= $w_rekordzie %> jest ORCID, chociaż hasło nie jest osobowe:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% for my $l (grep { /^1/ } split /\n/, $rekord // '') {
+<%= $l %>
+% }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
+---
+
+ORCID jest nadawany tylko osobom.
+
+Proszę o usunięcie numeru albo przeniesienie go do rekordu właściwej osoby.
+
+<%= $podpis %>

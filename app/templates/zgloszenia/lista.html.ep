@@ -125,6 +125,16 @@
           % }
         </span>
       </div>
+      % for my $g (@{ $w->{grupy} }) {
+        <details class="grupa" open>
+          <summary>ORCID <a href="https://orcid.org/<%= $g->{numer} %>" target="_blank" rel="noopener"><%= $g->{numer} %></a> także w innych rekordach (<%= scalar @{ $g->{inne} } %>): <%= $g->{ocena} %></summary>
+          <ul>
+            % for my $i (@{ $g->{inne} }) {
+              <li><a href="https://dbn.bn.org.pl/descriptor-details/<%= $i->{bnid} %>" target="DBN" rel="noopener"><%= $i->{bnid} %></a> <%= $i->{haslo} %> · twórca <%= $i->{tworca} %></li>
+            % }
+          </ul>
+        </details>
+      % }
       % if (($w->{mms} // '') =~ /^\d+$/) {
         <div class="weryfikacja" data-url="<%= url_for('weryfikuj', id => $w->{id}) %>">
           <span class="podpowiedz">Sprawdzam aktualny rekord…</span>

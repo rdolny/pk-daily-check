@@ -64,7 +64,7 @@ sub parsuj ( $self, $tekst, $typ = 'BIB' ) {
         # W isoalma 001 to MMS, identyfikator BN jest tylko w 035 "(PL)a...";
         # w zrzucie 001 to identyfikator BN, a 009 MMS. Pola lokalne 9XX
         # są tylko w isoalma.
-        my ($id) = map { /\x1Fa\(PL\)(a1[0-9]+)/ ? $1 : () } map { $_->[1] } grep { $_->[0] eq '035' } @lista;
+        my ($id) = map { /\x1Fa\(PL\)(a[01][0-9]+)/ ? $1 : () } map { $_->[1] } grep { $_->[0] eq '035' } @lista;
         die "Brak identyfikatora BN w polu 035\n" unless $id;
         my $mms = $p{'001'} ? $p{'001'}[1] : '';
         @lista = grep { $_->[0] !~ /^9/ && $_->[0] ne '009' } @lista;
@@ -79,9 +79,21 @@ sub parsuj ( $self, $tekst, $typ = 'BIB' ) {
     return ( $ldr, \@lista );
 }
 
+# Poprawne ORCID w aktualnym rekordzie AUT; umiera, gdy rekordu nie da się
+# odczytać albo jest to inny rekord. Pusta odpowiedź (brak rekordu): pusta lista.
+sub orcidy ( $self, $bnid, $tekst ) {
+    return () unless defined $tekst && $tekst =~ /\S/;
+    $self->wczytaj;
+    my ( $ldr, $lista ) = $self->parsuj( $tekst, 'AUT' );
+    my $r = main::rekord( 'AUT', $ldr, $lista, [], 1 ) or die "Rekord bez identyfikatora BN\n";
+    die "Pobrano inny rekord ($r->{id} zamiast $bnid)\n" if $r->{id} ne $bnid;
+    return main::orcidy($r);
+}
+
 # $w: wpis z dbn; $tekst: odpowiedź isoalma (zdekodowana).
 # Zwraca { stan, komunikat, rekord, f005 }; stan: jest, naprawiony,
-# brak_rekordu, niesprawdzalny, blad
+# brak_rekordu, niesprawdzalny, blad; przy błędzie „powtórzony ORCID” także
+# grupa: trzeba jeszcze sprawdzić pozostałe rekordy z numerami z listy numery
 sub sprawdz ( $self, $w, $tekst ) {
     return { stan => 'brak_rekordu', komunikat => 'Rekordu nie ma w katalogu (isoalma zwraca pustą odpowiedź).' }
       unless defined $tekst && $tekst =~ /\S/;
@@ -107,6 +119,10 @@ sub sprawdz ( $self, $w, $tekst ) {
                 stan      => 'niesprawdzalny',
                 komunikat => "Pole $w->{tag} ma w isoalma inną postać niż w zrzucie; błędu nie da się sprawdzić.",
             };
+        }
+        if ( $w->{info} eq 'powtórzony ORCID' ) {
+            my @numery = main::orcidy($r);
+            return { %w, stan => 'grupa', numery => \@numery } if @numery;
         }
         return $jest{$klucz}
           ? { %w, stan => 'jest',      komunikat => 'Błąd nadal występuje.' }

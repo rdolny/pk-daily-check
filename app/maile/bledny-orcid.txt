@@ -1,0 +1,23 @@
+Temat: niepoprawny ORCID
+
+Dzień dobry,
+
+<%= $w_rekordzie %> pole 024 zawiera niepoprawny ORCID:
+% for my $l (@$pola) {
+<%= $l %>
+% }
+% if (@$pola_040) {
+
+Pole 040 rekordu:
+%   for my $l (@$pola_040) {
+<%= $l %>
+%   }
+
+% }
+---
+
+ORCID ma 16 znaków w postaci 0000-0002-1825-0097 (ostatni to cyfra kontrolna, 0–9 lub X), a pełny zapis to 024 7# $a https://orcid.org/0000-0002-1825-0097 $2 orcid. W podanym polu numer jest niepełny, ma błędną cyfrę kontrolną albo nie należy do numerów nadawanych przez ORCID.
+
+Proszę o wpisanie właściwego numeru albo usunięcie pola.
+
+<%= $podpis %>

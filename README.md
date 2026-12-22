@@ -69,13 +69,33 @@ Skrypt nie zamyka wpisów, jeśli przebieg jest niepełny (`--limit`, `--plik`),
 |---|---|---|---|
 | BN: `a1…`, `b1…` | dowolne | wszystkie; zła długość 008 to błąd `długość 008` | tak |
 | pozostałe: `a0…`, `b0…` | 40 znaków | wszystkie oprócz wskaźników | tylko z `--a0b0` |
-| pozostałe: `a0…`, `b0…` | inna długość | tylko pola 100 i 700 (oraz `długość 008`) | tylko z `--a0b0`; `długość 008` nigdy |
+| pozostałe: `a0…`, `b0…` | inna długość | tylko pola 100 i 700 oraz 024 w AUT (i `długość 008`) | tylko z `--a0b0`; `długość 008` nigdy |
+
+Wyjątek: błędy ORCID z rekordów `a0` trafiają do bazy zawsze (zob. „Identyfikatory zewnętrzne”).
 
 Pole 008 o długości 41 ze spacją na końcu jest traktowane jak poprawne: tę spację dokłada eksport data.bn.org.pl, w Almie (isoalma) rekord ma 40 znaków.
 
 Bez `--a0b0` błędy rekordów `a0`/`b0` mają w TSV stan `tylko TSV`. Inne identyfikatory (np. `b2…`) są sprawdzane jak `a0`/`b0` i zgłaszane jako `nietypowy identyfikator`. Rekordów `a0`/`b0` jest w zrzutach wielokrotnie więcej niż `a1`/`b1` (w grudniu 2026: 1,7 mln AUT i 14,2 mln BIB wobec 1,1 i 2,5 mln), więc przebieg BIB trwa dłużej, a pliki `*-lista*.tsv` są większe.
 
 Weryfikacja w aplikacji zamienia `^` na końcu etykiety i pól kontrolnych z isoalma na spacje (tak isoalma zapisuje końcowe spacje, np. w 008).
+
+### Identyfikatory zewnętrzne (AUT)
+
+ORCID w polu 024 jest rozpoznawany po treści `$a`, bo `$2` bywa błędne (`doi`, `viaf`, `oricd`).
+
+| Błąd | Co wykrywa | Dokąd trafia |
+|---|---|---|
+| `powtórzony ORCID` | ten sam poprawny ORCID w kilku rekordach (wpis przy każdym z nich) | baza, także `a0` |
+| `błędny ORCID` | zły format, zła cyfra kontrolna albo numer spoza zakresu nadawanego przez ORCID (np. `0000-0000-0000-0001`) | baza, także `a0` |
+| `kilka ORCID w rekordzie` | różne poprawne numery w jednym rekordzie | baza, także `a0` |
+| `ORCID poza hasłem osobowym` | ORCID w rekordzie bez pola 100 | baza, także `a0` |
+| `nietypowy zapis ORCID` | poprawny numer w zapisie innym niż `https://orcid.org/…` | TSV |
+| `błędne źródło w 024$2` | `$2` niezgodne z treścią (`orcid`, `viaf`, `isni`, `wikidata`) | TSV |
+| `powtórzony VIAF`, `ISNI`, `Wikidata`, `ISSN`, `dawny numer` | ta sama wartość w kilku rekordach (ISSN z 020/022, dawny numer `a…` z 035) | TSV |
+
+Błędy ORCID z rekordów `a0` trafiają do bazy bez opcji `--a0b0`. Wspólny ISSN bywa poprawny (seria i podseria).
+
+Powtórzenia są szukane po analizie równoległej, bo procesy nie widzą nawzajem swoich rekordów. Przy ORCID jest ocena grupy na podstawie nazwisk z pól 100 i 400: `prawdopodobny dublet`, `różne osoby` (numer przypisany błędnie, często przez skopiowanie rekordu), `niejasne` albo `numer w wielu rekordach` (co najmniej 4). To tylko wskazówka: błędne pole 400 może dać mylną ocenę. Wpis jest zamykany, gdy numer przestaje się powtarzać. Rekordy z okresu karencji nie dostają wpisu, ale są wymienione przy pozostałych rekordach grupy.
 
 ### Niewłaściwe znaki
 
@@ -110,6 +130,7 @@ Wyniki trafiają do `kontrola/RRRR-MM-DD/`, a z niepełnych przebiegów do `kont
 |---|---|
 | `*-bledy.tsv` | data z 008, twórca, id, pole, podpole, błąd, stan (`nowy`, `w bazie`, `karencja`, `tylko TSV`), szczegóły |
 | `*-naprawione.tsv` | id wpisu w bazie, id rekordu, pole, podpole, błąd, data dodania, data zgłoszenia, powód |
+| `AUT-powtorzone.tsv` | grupy rekordów ze wspólnym identyfikatorem: rodzaj, wartość, ocena (ORCID), id, mms, data z 008, twórca, hasło; korzysta z niego aplikacja |
 | `*-lista.tsv` | lista rekordów (dawniej `*-ff158.tsv`): id, data z 008, twórca; także rekordy z ostatnich 15 dni |
 | `*-lista-deleted.tsv` | rekordy z poprzedniego przebiegu, których dziś nie ma: id, data z 008, twórca |
 | `*-lista-common.tsv` | rekordy obecne w obu przebiegach: id, data z 008, twórca (dzisiejsze) |
@@ -183,6 +204,7 @@ Zrzut jest przetwarzany kilka–kilkanaście godzin po wykonaniu, więc błąd m
 - isoalma zwraca tekst: `TAG WW _kwartość`, kolejne podpola w osobnych wierszach z siedmioma spacjami na początku, wiersze zakończone CRLF. W 001 jest MMS, w 009 identyfikator BN (w zrzucie odwrotnie). Znak nowej linii w treści pola dzieli wiersz; wiersz, który nie pasuje do wzoru, jest dołączany do poprzedniej wartości.
 - Rekordy wzorcowe: isoalma ma w 001 MMS, nie ma 009, a identyfikator BN jest w 035 `(PL)a…`; aplikacja odtwarza postać ze zrzutu (001 = identyfikator BN, 009 = MMS) i pomija pola lokalne 9XX (910, 999), których w zrzucie nie ma.
 - DBN (`https://dbn.bn.org.pl/data-bn/authorities/ID?fileType=MARC`, przycisk „Pobierz rekord”) zwraca rekord w tej samej postaci co zrzut, ale ze stanem z ostatniego nocnego eksportu `data.bn.org.pl` (pole 005 to godzina eksportu). isoalma podaje stan bieżący z Almy, dlatego jest używana dla obu typów.
+- `powtórzony ORCID`: aplikacja pobiera też pozostałe rekordy z grupy (z ostatniego `AUT-powtorzone.tsv`, opcja `kontrola` w konfiguracji), po kolei, do pierwszego, który nadal ma ten numer. Wpis można zamknąć dopiero, gdy numeru nie ma w żadnym z nich. Pozostałe rekordy są też wypisane przy wpisie i w mailu.
 - Pola zasobów BIB (852–878) mają w isoalma inną postać niż w zrzucie, a pola lokalne 9XX są różne w obu źródłach: błędów w nich nie da się sprawdzić. Pole 005 też się różni (w zrzucie to data eksportu), więc nie służy do porównań.
 - Gdy błędu już nie ma (albo rekordu nie ma w katalogu), obok wyniku jest przycisk „Zamknij naprawione”. Serwer sprawdza wtedy rekord jeszcze raz i dopiero gdy błędu nie ma, ustawia `donedate` (jak skrypt przy zamykaniu naprawionych; `lockbor` bez zmian). Zamknąć można wpis wolny albo własny; zamknięcie trafia do logu aplikacji z nazwą osoby.
 - Rekordy są pobierane w tle po wyświetleniu strony (najwyżej 4 naraz); pobrany rekord jest pamiętany przez 10 minut.
@@ -204,6 +226,7 @@ Pierwszy wiersz to `Temat: …`, po pustym wierszu treść. Wiersz `---` oddziel
 | `$pola_040` | wiersze pola 040; każdy szablon wypisuje je pod polami z błędem jako „Pole 040 rekordu:” (informacja dla BN, która biblioteka utworzyła rekord). Puste, gdy błąd dotyczy samego 040, i w mailu zbiorczym – tam 040 jest raz przy każdym rekordzie |
 | `$rekord` | cały rekord jako tekst |
 | `$znaki` | niewłaściwe znaki z `$pola`, np. `U+00A0 (twarda spacja)` |
+| `$grupy` | przy `powtórzony ORCID`: grupy z `numer`, `ocena` i `inne` (`bnid`, `mms`, `tworca`, `haslo` pozostałych rekordów) |
 | `$podpis` | imię i nazwisko zalogowanej osoby |
 | `$zbiorczy` | 1, gdy treść trafia do maila zbiorczego (wtedy `$w_rekordzie` to „w tym rekordzie”) |
 

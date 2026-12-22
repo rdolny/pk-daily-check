@@ -437,6 +437,106 @@ is_deeply bledy( bib( [ '500', '$aBez wskaźników' ] ) ), ['500 _ błędny wska
     is $b->[5], 1, 'na razie tylko do TSV';
 }
 
+# Identyfikatory zewnętrzne w 024
+sub a024 (@pola) { return bledy( aut( [ '100', '1 $aKowalski, Jan' ], map { [ '024', "7 $_" ] } @pola ), 'AUT' ) }
+my $ORCID = 'https://orcid.org/0000-0002-1825-0097';
+is_deeply a024( "\$a$ORCID\$2orcid", '$ahttp://viaf.org/viaf/123$2viaf', '$ahttps://isni.org/isni/0000000121032683$2isni' ), [],
+  'poprawne 024';
+is_deeply a024('$a0000-0002-1694-233X$2orcid'), ['024 a nietypowy zapis ORCID'], 'ORCID z X, bez adresu';
+is_deeply a024("\$a$ORCID\$2doi"), ['024 2 błędne źródło w 024$2'], 'ORCID z błędnym $2';
+is_deeply a024('$ahttp://viaf.org/viaf/123$2orcid'), ['024 2 błędne źródło w 024$2'], 'VIAF oznaczony jako ORCID';
+is_deeply a024( "\$a$ORCID\$2orcid", '$a0000-0002-1694-233X$2orcid' ),
+  [ '024 a kilka ORCID w rekordzie', '024 a nietypowy zapis ORCID' ], 'dwa różne ORCID';
+is_deeply a024( "\$a$ORCID\$2orcid", "\$a$ORCID\$2orcid" ), [], 'ten sam ORCID dwa razy';
+for my $t (
+    [ 'orcid',                                 'zły format' ],
+    [ 'https://orcid.org/0000-0002-1825-00977', 'zły format' ],
+    [ '0000-0002-1825-009',                    'zły format' ],
+    [ "0000-0002-1694-233\x{425}",             'zły format' ],
+    [ '0000-0002-1825-0098',                   'zła cyfra kontrolna' ],
+    [ '0000-0000-0000-0001',                   'numer spoza zakresu ORCID' ],
+  )
+{
+    my $o = main::orcid( [ '024', "7 \x1Fa$t->[0]\x1F2orcid" ] );
+    is $o->{blad}, $t->[1], "błędny ORCID: $t->[0]";
+}
+is main::orcid( [ '024', "7 \x1Fa0000\x{2011}0002\x{2011}1825\x{2011}0097\x1F2orcid" ] )->{numer}, '0000-0002-1825-0097',
+  'łączniki typograficzne';
+is main::orcid( [ '024', "7 \x1Fahttps://orcid.org/orcid-search/search?searchQuery=0000-0002-1825-0097\x1F2orcid" ] )->{numer},
+  '0000-0002-1825-0097', 'adres wyszukiwarki';
+is main::orcid( [ '024', "7 \x1Fahttps://isni.org/isni/0000000121032683\x1F2isni" ] ), undef, 'ISNI to nie ORCID';
+is_deeply bledy( aut( [ '110', '2 $aInstytut' ], [ '024', "7 \$a$ORCID\$2orcid" ] ), 'AUT' ),
+  ['024 a ORCID poza hasłem osobowym'], 'ORCID w 110';
+is_deeply flagi(
+    surowy( [ '001', 'a0000000000001' ], [ '008', 'x' ], [ '024', '7 $aorcid$2orcid' ], [ '100', '1 $aKowalski (1920)' ] ), 'AUT' ),
+  [ '008 długość 008 1', '024 błędny ORCID 0', '100 cyfry w 100$a 1' ], 'a0: błędy ORCID do bazy, pozostałe tylko TSV';
+
+# Ocena grup z tym samym ORCID
+sub ocena (@osoby) {
+    return main::ocena_grupy( map { main::czytaj_rekord( aut( map { [ $_->[0], "1 $_->[1]" ] } @$_ ), 'AUT' ) } @osoby );
+}
+is ocena( [ [ 100, '$aSzczepanik, Konrad' ] ], [ [ 100, '$aSzczepanik, Konrad$c(budownictwo)' ] ] ), 'prawdopodobny dublet', 'ta sama osoba';
+is ocena( [ [ 100, '$aThusi, Xolani' ] ], [ [ 100, '$aXolani, Thusi' ] ] ), 'prawdopodobny dublet', 'odwrócona kolejność';
+is ocena( [ [ 100, '$aNowak, Anna' ], [ 400, '$aKowalska, Anna' ] ], [ [ 100, '$aKowalska, Anna' ] ] ), 'prawdopodobny dublet', 'wariant z 400';
+is ocena( [ [ 100, '$aGil, Patryk' ] ], [ [ 100, '$aKłosowska-Lasek, Rita' ] ] ), 'różne osoby', 'różne osoby';
+is ocena( [ [ 100, '$aHoma, Tereza' ] ], [ [ 100, '$aKřížová, Tereza' ] ] ), 'niejasne', 'tylko imię';
+is ocena( [ [ 100, '$aKubiś, Adam$d(1928-2024)' ] ], [ [ 100, '$aKubiś, Adam$d(1976- )' ] ] ), 'niejasne', 'różne lata urodzenia';
+
+# Identyfikatory powtórzone między rekordami, także w różnych procesach
+{
+    my $kat = tempdir( CLEANUP => 1 );
+    my %osoba = (
+        1 => [ 'a1', "7 \$a$ORCID\$2orcid" ],
+        2 => [ 'a1', '7 $a0000-0002-1694-233X$2orcid' ],
+        3 => [ 'a0', '7 $a0000-0002-1825-0097$2doi' ],
+        4 => [ 'a1', '7 $ahttp://viaf.org/viaf/77$2viaf' ],
+        5 => [ 'a1', '7 $ahttps://viaf.org/viaf/77$2viaf' ],
+        6 => [ 'a1', '7 $a0000-0000-0000-0001$2orcid' ],
+        7 => [ 'a1', '7 $a0000-0000-0000-0001$2orcid' ],
+    );
+    open my $f, '>:raw', "$kat/dane.marc" or die $!;
+    for my $n ( sort keys %osoba ) {
+        print {$f} surowy(
+            [ '001', sprintf '%s%012d', $osoba{$n}[0], $n ], [ '008', $F008 ], [ '009', "98$n" ],
+            [ '024', $osoba{$n}[1] ], [ '040', '  $aWA N' ], [ '100', "1 \$aŻak, Jan$n" ] );
+    }
+    close $f;
+
+    # Wpis 3 jest już w bazie i nadal aktualny, wpis 2 naprawiony
+    my @otwarte = map { { bnid => $_, klucz => main::klucz( $_, '024', 'a', 'powtórzony ORCID' ) } }
+      qw( a0000000000003 a1000000000002 );
+    my $wpisy = {
+        otwarte => \@otwarte,
+        klucze  => { map { $_->{klucz} => 1 } @otwarte },
+        rekordy => { map { $_->{bnid}  => 1 } @otwarte },
+    };
+    for my $procesy ( 1, 4 ) {
+        my $tmp = "$kat/$procesy";
+        mkdir $tmp;
+        main::analizuj( "$kat/dane.marc", 'AUT', $tmp, $wpisy, $procesy );
+        my $ile = main::powtorzone( "$kat/dane.marc", 'AUT', $tmp, $wpisy, $procesy, "$tmp/powtorzone.tsv" );
+        is_deeply $ile, { ORCID => 1, VIAF => 1 }, "liczba grup, procesy: $procesy";
+        my $czytaj = sub ($p) { local ( @ARGV, $/ ) = $p; <> };
+        main::scal( "$tmp/b", map { "$tmp/bledy.$_" } 0 .. $procesy - 1 );
+        is_deeply [ sort map { ( split /\t/ )[2] . ' ' . ( split /\t/ )[5] . ' ' . ( split /\t/ )[6] }
+              grep {/powtórzony/} split /\n/, $czytaj->("$tmp/b") ],
+          [
+            'a0000000000003 powtórzony ORCID w bazie',
+            'a1000000000001 powtórzony ORCID nowy',
+            'a1000000000004 powtórzony VIAF tylko TSV',
+            'a1000000000005 powtórzony VIAF tylko TSV',
+          ],
+          "błędy i stany, procesy: $procesy";
+        like $czytaj->("$tmp/b"), qr/0000-0002-1825-0097, prawdopodobny dublet; także w: a0000000000003 \(Żak, Jan3\)/, 'szczegóły';
+        like $czytaj->("$tmp/powtorzone.tsv"),
+          qr/^ORCID\t0000-0002-1825-0097\tprawdopodobny dublet\ta0000000000003\t983\t200101\tWA N\tŻak, Jan3$/m, 'plik grup';
+        my $wstaw = join '', map { $czytaj->("$tmp/wstaw.$_") } 0 .. $procesy - 1;
+        is scalar( () = $wstaw =~ /powtórzony ORCID/g ), 1, 'do bazy tylko nowy wpis';
+        is_deeply [ map { "$_->{bnid} $_->{powod}" } main::naprawione( $wpisy, $tmp, $procesy ) ],
+          ['a1000000000002 błąd nie występuje'], 'zamykany tylko numer, który już się nie powtarza';
+    }
+}
+
 # Blokada zamykania
 is main::blokada( 10, 100, 1000, 1000 ), '', 'zamykanie dozwolone';
 ok main::blokada( 10, 100, 1000, 0 ),   'blokada bez wcześniejszego przebiegu';
